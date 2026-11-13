@@ -1,0 +1,43 @@
+mv -f fs.img fs.img.bk
+mkfs/mkfs fs.img README  user/_cat user/_echo user/_forktest user/_grep user/_init user/_kill user/_ln user/_ls user/_mkdir user/_rm user/_sh user/_stressfs user/_usertests user/_grind user/_wc user/_zombie user/_logstress user/_forphan user/_dorphan user/_sync  user/_pgtbltest user/_pgaudit user/_kpgstat
+nmeta 47 (boot, super, log blocks 31, inode blocks 13, bitmap blocks 1) blocks 1953 total 2000
+balloc: first 1164 blocks have been allocated
+balloc: write bitmap block at sector 46
+qemu-system-riscv64 -machine virt -bios none -kernel kernel/kernel -m 128M -smp 3 -nographic -global virtio-mmio.force-legacy=false -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ pgaudit
+ok   npages = 0 is rejected
+ok   npages < 0 is rejected
+ok   pgaccess on 9 mapped pages
+ok   byte 0 = 0x09: pages 0 and 3, LSB first
+ok   byte 1 = 0x01: page 8
+ok   only (9+7)/8 = 2 bytes are written
+ok   the A bits were cleared by the previous call
+ok   unaligned base is rounded down to its page
+ok   mask in read-only text is rejected
+ok   mask at a kernel address is rejected
+ok   mask above p->sz is rejected
+ok   range running past the heap end is rejected
+ok   A bits survive the failed calls
+ok   unmapped page above p->sz
+ok   lazy sbrk page not touched yet
+ok   lazy page after the first touch
+ok   stack guard page (no PTE_U)
+ok   trapframe (no PTE_U)
+ok   trampoline (no PTE_U)
+ok   range past MAXVA (no kernel panic)
+ok   va = 2^64 - 1 (no kernel panic)
+ok   npages = 4096 (the limit) works
+ok   npages = 4097 is rejected
+pgaudit: all 23 checks passed
+$ kpgstat
+kernel page table: 95 superpage PTEs (2 MB), 579 level-0 PTEs (4 KB)
+memory mapped: 190 MB by superpages, 2316 KB by 4 KB pages
+level-0 page-table pages saved: 95 (380 KB), PTEs saved: 48640
+$ QEMU: Terminated
+
