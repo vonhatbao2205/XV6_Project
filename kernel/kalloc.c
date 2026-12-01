@@ -23,10 +23,34 @@ struct {
   struct run *freelist;
 } kmem;
 
+// Copy-on-write fork lets several page tables map the same physical page,
+// so each page carries a count of the references to it. kfree() returns a
+// page to the free list only when its count drops to zero.
+//
+// kinit() hands out pages between end[] and PHYSTOP, all above KERNBASE.
+// The array therefore needs one slot per page in [KERNBASE, PHYSTOP) and is
+// indexed by (pa - KERNBASE) / PGSIZE, which is pa / PGSIZE shifted so the
+// unused addresses below KERNBASE take no space.
+#define NREFPAGES      ((PHYSTOP - KERNBASE) / PGSIZE)
+#define PA2REFIDX(pa)  (((uint64)(pa) - KERNBASE) / PGSIZE)
+
+struct {
+  struct spinlock lock; // fork, exit and page faults on other CPUs update counts
+  int count[NREFPAGES];
+} kref;
+
+static void
+checkpa(void *pa, char *who)
+{
+  if (((uint64)pa % PGSIZE) != 0 || (char *)pa < end || (uint64)pa >= PHYSTOP)
+    panic(who);
+}
+
 void
 kinit()
 {
   initlock(&kmem.lock, "kmem");
+  initlock(&kref.lock, "kref");
   freerange(end, (void *)PHYSTOP);
 }
 
@@ -35,21 +59,32 @@ freerange(void *pa_start, void *pa_end)
 {
   char *p;
   p = (char *)PGROUNDUP((uint64)pa_start);
-  for (; p + PGSIZE <= (char *)pa_end; p += PGSIZE)
+  for (; p + PGSIZE <= (char *)pa_end; p += PGSIZE) {
+    // kfree() drops one reference, so start each page at one.
+    kref.count[PA2REFIDX(p)] = 1;
     kfree(p);
+  }
 }
 
-// Free the page of physical memory pointed at by pa,
-// which normally should have been returned by a
-// call to kalloc().  (The exception is when
+// Drop one reference to the page of physical memory pointed at by pa,
+// and free the page when no references remain. pa normally should have
+// been returned by a call to kalloc(). (The exception is when
 // initializing the allocator; see kinit above.)
 void
 kfree(void *pa)
 {
   struct run *r;
+  int count;
 
-  if (((uint64)pa % PGSIZE) != 0 || (char *)pa < end || (uint64)pa >= PHYSTOP)
-    panic("kfree");
+  checkpa(pa, "kfree");
+
+  acquire(&kref.lock);
+  count = --kref.count[PA2REFIDX(pa)];
+  release(&kref.lock);
+  if (count < 0)
+    panic("kfree: refcount");
+  if (count > 0)
+    return; // another page table still maps this page
 
   // Fill with junk to catch dangling refs.
   memset(pa, 1, PGSIZE);
@@ -76,7 +111,37 @@ kalloc(void)
     kmem.freelist = r->next;
   release(&kmem.lock);
 
-  if (r)
+  if (r) {
     memset((char *)r, 5, PGSIZE); // fill with junk
+    // The page is off the free list, so no other CPU can touch its count.
+    acquire(&kref.lock);
+    kref.count[PA2REFIDX(r)] = 1;
+    release(&kref.lock);
+  }
   return (void *)r;
+}
+
+// Record one more page table mapping of the page at pa (used by fork).
+void
+krefinc(void *pa)
+{
+  checkpa(pa, "krefinc");
+  acquire(&kref.lock);
+  if (kref.count[PA2REFIDX(pa)] < 1)
+    panic("krefinc: free page");
+  kref.count[PA2REFIDX(pa)]++;
+  release(&kref.lock);
+}
+
+// Return the number of references to the page at pa.
+int
+krefcount(void *pa)
+{
+  int count;
+
+  checkpa(pa, "krefcount");
+  acquire(&kref.lock);
+  count = kref.count[PA2REFIDX(pa)];
+  release(&kref.lock);
+  return count;
 }
