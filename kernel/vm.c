@@ -402,9 +402,12 @@ copyout(pagetable_t pagetable, uint64 psz, uint64 dstva, char *src, uint64 len)
     }
 
     pte = walk(pagetable, va0, 0);
-    // forbid copyout over read-only user text pages.
-    if ((*pte & PTE_W) == 0)
-      return -1;
+    if ((*pte & PTE_W) == 0) {
+      // a COW page gets its private copy here, just as a store from user
+      // space would via vmfault(); read-only text pages are forbidden.
+      if ((pa0 = cowfault(pagetable, va0)) == 0)
+        return -1;
+    }
 
     n = PGSIZE - (dstva - va0);
     if (n > len)
