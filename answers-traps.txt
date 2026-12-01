@@ -1,19 +1,27 @@
 Task 1: RISC-V assembly
-Disassembly: user/call.asm, built with riscv64-linux-gnu-gcc 13.3.0.
+Disassembly: user/call.asm. Code addresses depend on the compiler, so
+each address below is given for both builds we used:
+  [A] riscv64-linux-gnu-gcc 13.3.0
+  [B] riscv64-none-elf-gcc 15.3.0 (Nix shell)
 
 1. The integer argument registers are a0 through a7. In main's call to
    printf, a0 holds the format string and a1 and a2 hold the values for
-   the two conversions. At 0x24, li a2,13 loads the second value.
+   the two conversions. li a2,13 loads 13 into a2 (0x24 in [A], 0x2c
+   in [B]).
 
-2. main has no call to f or g. The compiler folded f(8) + 1 into 12,
-   loaded by li a1,12 at 0x26. The emitted standalone f at 0x0e also
-   inlines g: addiw a0,a0,3 at 0x14 computes the result directly.
+2. main has no call to f or g. The compiler folded f(8) + 1 into the
+   constant 12, loaded by li a1,12 (0x26 in [A], 0x2e in [B]). The
+   standalone f that is still emitted (0x0e in [A], 0x12 in [B]) also
+   inlines g: addiw a0,a0,3 (0x14 in [A], 0x1a in [B]) computes the
+   result directly.
 
-3. printf begins at 0x70e. The instruction at 0x30 is jal 70e <printf>.
+3. printf begins at 0x70e in [A] and at 0x7d8 in [B]. main calls it with
+   jal 70e <printf> at 0x30 in [A] and jal 7d8 <printf> at 0x38 in [B].
 
-4. The value written to ra is 0x34, the address of the next instruction
-   (li a0,0). This build emits a four-byte jal at 0x30. A four-byte jalr
-   would likewise store the address immediately following the call.
+4. ra holds the address of the instruction after the call, li a0,0:
+   0x34 in [A] and 0x3c in [B]. Both builds emit a four-byte jal for
+   the call. A four-byte jalr would likewise store the address
+   immediately following the call (pc + 4).
 
 5. The output is HE110 World. In little-endian memory, i is stored as
    72 6c 64 00, so the bytes read by %s spell "rld" and end in NUL.
@@ -23,6 +31,8 @@ Disassembly: user/call.asm, built with riscv64-linux-gnu-gcc 13.3.0.
 
 6. There is no specified value after y=. The second %d asks for a
    variadic argument the caller did not supply, so the C behavior is
-   undefined. In this xv6 RISC-V build, the second integer argument slot
-   after the format string corresponds to a2. Reading that slot can
-   print whatever value happens to be there.
+   undefined. On RISC-V the variadic arguments travel in a1-a7, and
+   printf spills those registers to its stack frame for va_arg. The
+   second conversion therefore reads the saved copy of a2, which the
+   caller never set: it prints whatever value a2 happened to hold
+   before the call.
