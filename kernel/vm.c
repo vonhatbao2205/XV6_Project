@@ -289,38 +289,42 @@ uvmfree(pagetable_t pagetable, uint64 sz)
   freewalk(pagetable);
 }
 
-// Given a parent process's page table, copy
-// its memory into a child's page table.
-// Copies both the page table and the
-// physical memory.
+// Given a parent process's page table, map its memory into a child's
+// page table without copying it (copy-on-write fork). Parent and child
+// share each physical page. Writable pages lose PTE_W and gain PTE_COW in
+// both page tables, so the first store by either process faults and
+// cowfault() gives that process its own copy. Read-only pages (text) are
+// shared as they are and stay read-only.
 // returns 0 on success, -1 on failure.
-// frees any allocated pages on failure.
+// drops the child's references on failure.
 int
 uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
 {
   pte_t *pte;
   uint64 pa, i;
   uint flags;
-  char *mem;
 
   for (i = 0; i < sz; i += PGSIZE) {
     if ((pte = walk(old, i, 0)) == 0)
       continue; // page table entry hasn't been allocated
     if ((*pte & PTE_V) == 0)
       continue; // physical page hasn't been allocated
+    if (*pte & PTE_W)
+      *pte = (*pte & ~PTE_W) | PTE_COW; // parent now faults on its next store
     pa = PTE2PA(*pte);
     flags = PTE_FLAGS(*pte);
-    if ((mem = kalloc()) == 0)
+    if (mappages(new, i, PGSIZE, pa, flags) != 0)
       goto err;
-    memmove(mem, (char *)pa, PGSIZE);
-    if (mappages(new, i, PGSIZE, (uint64)mem, flags) != 0) {
-      kfree(mem);
-      goto err;
-    }
+    krefinc((void *)pa); // the child's mapping is one more reference
   }
+  // The parent's TLB may still hold writable entries for the pages made
+  // copy-on-write above; returning to user space through trampoline.S
+  // runs sfence.vma after loading satp, which discards them.
   return 0;
 
 err:
+  // Parent PTEs already marked PTE_COW stay that way; the parent's next
+  // store finds a reference count of one and just makes the page writable.
   uvmunmap(new, 0, i / PGSIZE, 1);
   return -1;
 }
