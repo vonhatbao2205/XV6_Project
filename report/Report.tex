@@ -1,0 +1,673 @@
+% Biên dịch: latexmk -xelatex Report.tex   (Overleaf: Compiler = XeLaTeX)
+% Ảnh output terminal và logo trường nằm trong images/.
+\documentclass[10pt,a4paper]{article}
+\usepackage[left=2cm,right=1.8cm,top=2.1cm,bottom=1.9cm,headheight=14pt,headsep=12pt,footskip=22pt]{geometry}
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,
+  ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\setmonofont{DejaVuSansMono}[Path=fonts/,Extension=.ttf,UprightFont=*,BoldFont=*-Bold,
+  ItalicFont=*-Oblique,BoldItalicFont=*-BoldOblique,Scale=0.86]
+\usepackage{polyglossia}
+\setdefaultlanguage{vietnamese}
+\usepackage[table]{xcolor}
+\usepackage{graphicx,booktabs,tabularx,array,multirow,etoolbox,enumitem,titlesec,
+  caption,float,fancyhdr,lastpage,listings,fancyvrb,tikz,multicol,needspace}
+\usetikzlibrary{arrows.meta,calc,positioning}
+\usepackage{hyperref}
+
+% ------------------------------------------------------------------ Thông tin bìa
+% Điền tên giảng viên / lớp nếu cần; để trống thì dòng tương ứng không hiển thị.
+\newcommand{\GVHD}{}
+\newcommand{\LOP}{}
+
+% ------------------------------------------------------------------ Màu và kiểu chung
+\definecolor{hcmus}{HTML}{283F78}
+\definecolor{boxbg}{HTML}{EDF1F8}
+\definecolor{codebg}{HTML}{F6F8FB}
+\definecolor{rowalt}{HTML}{F4F6FA}
+\definecolor{cmt}{HTML}{3B7A57}
+\definecolor{str}{HTML}{9A3B26}
+\definecolor{cowc}{HTML}{B45309}
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=hcmus,
+  pdftitle={Báo cáo Lab 4: Traps và Copy-on-Write Fork},
+  pdfauthor={Võ Nhất Bảo, Phạm Lê Huy Hoàng}}
+\graphicspath{{images/}}
+
+\linespread{1.0}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\tolerance=2000
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\emergencystretch=3em
+\setlist{nosep,leftmargin=*,itemsep=1pt,topsep=1pt}
+\captionsetup{font=small,labelfont={bf,color=hcmus},labelsep=period,skip=3pt}
+\renewcommand{\arraystretch}{1.12}
+
+\titleformat{\section}{\large\bfseries\color{hcmus}}{\thesection.}{0.5em}{}[{\color{hcmus}\titlerule[0.6pt]}]
+\titlespacing*{\section}{0pt}{8pt}{4pt}
+\titleformat{\subsection}{\normalsize\bfseries\color{hcmus}}{\thesubsection.}{0.5em}{}
+\titlespacing*{\subsection}{0pt}{5pt}{2pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{hcmus}Trường ĐH Khoa học Tự nhiên, ĐHQG-HCM}
+\fancyhead[R]{\small\color{hcmus}CS333 Hệ điều hành}
+\fancyfoot[L]{\small Lab 4: Traps \& Copy-on-Write Fork}
+\fancyfoot[R]{\small Trang \thepage/\pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.5pt}
+
+\lstset{language=C,basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,
+  numbers=left,numberstyle=\tiny\color{gray},numbersep=9pt,xleftmargin=24pt,
+  frame=l,framerule=1.6pt,rulecolor=\color{hcmus},backgroundcolor=\color{codebg},
+  framexleftmargin=2pt,aboveskip=3pt,belowskip=3pt,breaklines=true,upquote=true,
+  keywordstyle=\color{hcmus}\bfseries,commentstyle=\color{cmt}\itshape,
+  stringstyle=\color{str},showstringspaces=false,
+  morekeywords={uint,uint64,uchar,pte_t,pagetable_t}}
+\lstdefinestyle{asm}{language={},numbers=none,xleftmargin=6pt,keywordstyle={},
+  morecomment=[l]{\#},commentstyle=\color{cmt}}
+\newcommand{\srcname}[1]{{\small\bfseries\color{hcmus}#1}\par\vspace{-2pt}}
+\newcommand{\cc}[1]{\texttt{#1}}
+\newcommand{\thd}[1]{\textcolor{white}{\textbf{#1}}}
+\newcommand{\headrow}{\rowcolor{hcmus}}
+\fvset{fontsize=\small}
+
+\begin{document}
+
+% =================================================================== TRANG BÌA
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  \draw[hcmus,line width=2.6pt]
+    ($(current page.north west)+(1.25cm,-1.25cm)$) rectangle ($(current page.south east)+(-1.25cm,1.25cm)$);
+  \draw[hcmus,line width=0.7pt]
+    ($(current page.north west)+(1.45cm,-1.45cm)$) rectangle ($(current page.south east)+(-1.45cm,1.45cm)$);
+\end{tikzpicture}
+\begin{center}
+\vspace*{-0.4cm}
+{\fontsize{13.5}{18}\selectfont ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH\par}
+{\fontsize{13.5}{18}\selectfont\bfseries TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN\par}
+{\fontsize{13.5}{18}\selectfont\bfseries KHOA CÔNG NGHỆ THÔNG TIN\par}
+\vspace{6pt}
+{\color{hcmus}\rule[0.6ex]{3.4cm}{0.8pt}\hspace{0.4em}\raisebox{0.15ex}{\tikz\fill[hcmus,rotate=45] (0,0) rectangle (0.13,0.13);}\hspace{0.4em}\rule[0.6ex]{3.4cm}{0.8pt}}\par
+\vspace{1.5cm}
+\includegraphics[width=4.9cm]{logo-hcmus.png}\par
+\vspace{1.5cm}
+{\fontsize{17}{22}\selectfont\bfseries BÁO CÁO THỰC HÀNH\par}
+\vspace{6pt}
+{\fontsize{14}{18}\selectfont MÔN HỌC: HỆ ĐIỀU HÀNH (CS333)\par}
+\vspace{1.1cm}
+{\fontsize{27}{33}\selectfont\bfseries\color{hcmus} LAB 4\par}
+\vspace{6pt}
+{\fontsize{24}{30}\selectfont\bfseries\color{hcmus} TRAPS \& COPY-ON-WRITE FORK\par}
+\vspace{1.7cm}
+\ifdefempty{\GVHD}{\def\gvhdrow{}}{\def\gvhdrow{\textbf{Giảng viên hướng dẫn:} & \multicolumn{2}{@{}l}{\GVHD}\\}}
+\ifdefempty{\LOP}{\def\loprow{}}{\def\loprow{\textbf{Lớp:} & \multicolumn{2}{@{}l}{\LOP}\\}}
+{\fontsize{13}{19}\selectfont
+\begin{tabular}{@{}l@{\hspace{1.4em}}l@{\hspace{1.6em}}l@{}}
+\textbf{Sinh viên thực hiện:} & Võ Nhất Bảo & 24120166 \\
+ & Phạm Lê Huy Hoàng & 24120182 \\[4pt]
+\textbf{Mã nhóm:} & \multicolumn{2}{@{}l}{24120166\_24120182} \\
+\gvhdrow\loprow
+\end{tabular}\par}
+\vfill
+{\fontsize{13}{17}\selectfont\itshape Thành phố Hồ Chí Minh, tháng 12 năm 2026\par}
+\vspace*{0.3cm}
+\end{center}
+\newpage
+
+% =================================================================== MỤC LỤC
+\setcounter{tocdepth}{1}
+\section*{Mục lục}
+\begin{multicols}{2}\small\makeatletter\@starttoc{toc}\makeatother\end{multicols}
+\vspace{-4pt}
+
+% =================================================================== 1
+\section{Thông tin nhóm và phân công công việc}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}c c >{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}X c@{}}
+\headrow \thd{STT} & \thd{MSSV} & \thd{Họ và tên} & \thd{Công việc đảm nhận} & \thd{Đóng góp} \\
+1 & 24120166 & Võ Nhất Bảo & Part 2 (nhánh \cc{cow}): copy-on-write fork, Task 4a đến 4d; chương trình thử tải \cc{cowstress}. Đối chiếu Q1 đến Q4 với bản build NixOS, \cc{time.txt} của hai nhánh, ảnh minh chứng và báo cáo. & 50\% \\
+\rowcolor{rowalt}
+2 & 24120182 & Phạm Lê Huy Hoàng & Part 1 (nhánh \cc{traps}): Q1 đến Q6 trong \cc{answers-traps.txt}, Task 2 \cc{backtrace()}, Task 3 \cc{sigalarm}/\cc{sigreturn}. & 50\% \\
+\multicolumn{3}{@{}l}{\textbf{Công việc chung}} & Chạy \cc{make grade} trên hai nhánh, đóng gói bài nộp. & Cả hai \\
+\bottomrule
+\end{tabularx}
+\caption{Phân công công việc và tỷ lệ đóng góp.}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash}p{3.9cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.6cm}@{}}
+\headrow \thd{Task} & \thd{Nội dung} & \thd{Tệp chính} & \thd{Test của grader} \\
+1 & RISC-V assembly (Q1 đến Q6) & \cc{answers-traps.txt} & \cc{answers-traps.txt} (chấm tay) \\
+\rowcolor{rowalt}
+2 & Backtrace & \cc{kernel/printk.c}, \cc{riscv.h}, \cc{defs.h}, \cc{sysproc.c} & \cc{backtrace test} \\
+3a & Alarm: gọi handler & \cc{Makefile}, \cc{user/user.h}, \cc{user/usys.pl}, \cc{kernel/syscall.\{h,c\}}, \cc{proc.\{h,c\}}, \cc{sysproc.c}, \cc{trap.c} & \cc{alarmtest: test0} \\
+\rowcolor{rowalt}
+3b & Alarm: trở về mã bị ngắt & \cc{kernel/trap.c}, \cc{sysproc.c}, \cc{exec.c} & \cc{test1}, \cc{test2}, \cc{test3}, \cc{usertests} \\
+4a & Chia sẻ trang trong \cc{uvmcopy} & \cc{kernel/vm.c}, \cc{riscv.h} & \cc{simple} \\
+\rowcolor{rowalt}
+4b & Đếm tham chiếu trang vật lý & \cc{kernel/kalloc.c}, \cc{defs.h} & \cc{three}, \cc{forkfork} \\
+4c & Xử lý COW page fault & \cc{kernel/vm.c} (\cc{vmfault}, \cc{cowfault}), \cc{trap.c} & mọi test của \cc{cowtest} \\
+\rowcolor{rowalt}
+4d & \cc{copyout} với trang COW & \cc{kernel/vm.c} & \cc{file}, \cc{usertests: copyin/copyout} \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{Tổng \cc{make grade}}: nhánh \cc{traps} (\cc{time.txt} = 4) và \cc{cow} (\cc{time.txt} = 2)} & \textbf{95/95} và \textbf{130/130} \\
+\bottomrule
+\end{tabularx}
+\caption{Các task, tệp đã sửa và test của grader tương ứng. Mức hoàn thành của mọi task là 100\%.}
+\end{table}
+
+% =================================================================== 2
+\section{Môi trường và kiến thức nền}
+
+\textbf{Môi trường.} NixOS (x86-64) với \cc{shell.nix} của nhóm (có trên nhánh \cc{pgtbl}): \cc{riscv64-none-elf-gcc} 15.3.0, Binutils 2.46, QEMU 10.2.4 (3 CPU), Python 3.13 và \cc{pexpect} 4.9. Mã nguồn lấy từ \cc{git://g.csail.mit.edu/xv6-labs-2026}, nhánh \cc{traps} (commit gốc \cc{cdb46aa}) và \cc{cow} (\cc{04d468d}). Nhóm không sửa \cc{grade-lab-traps}, \cc{grade-lab-cow}, \cc{gradelib.py}, \cc{user/bttest.c}, \cc{user/alarmtest.c}, \cc{user/cowtest.c}, \cc{user/usertests.c}. Part 1 được viết trên máy của Hoàng (\cc{riscv64-linux-gnu-gcc} 13.3.0); mọi số liệu và hình trong báo cáo lấy từ các lần chạy trên NixOS. Mỗi hình là output thật: một script \cc{pexpect} (nằm ngoài repo) điều khiển QEMU và lưu log, rồi log được render thành ảnh với bảng màu của báo cáo Lab 3. Nhiều lần \cc{make grade} chạy song song phải dùng cổng GDB khác nhau (\cc{make GDBPORT=...}), vì mặc định cổng được tính từ uid nên các lần chạy trùng nhau.
+
+\textbf{Đường đi của một trap.} Khi process gọi \cc{ecall}, bị ngắt timer hay gặp page fault, CPU nhảy tới \cc{uservec} trong \cc{kernel/trampoline.S}. \cc{uservec} lưu 31 thanh ghi đa dụng của user vào \cc{p->trapframe}, chuyển sang kernel page table và kernel stack, rồi gọi \cc{usertrap()}. \cc{usertrap()} chép \cc{sepc} vào \cc{trapframe->epc} và xử lý theo \cc{scause}: 8 là system call, \cc{devintr()} trả 2 khi có ngắt timer, 13 và 15 là page fault khi đọc và khi ghi. Trên đường về, \cc{prepare\_return()} ghi lại các trường \cc{kernel\_*} của trapframe và đặt \cc{sepc = trapframe->epc}; \cc{userret} nạp lại thanh ghi, đổi \cc{satp} (kèm \cc{sfence.vma}) rồi \cc{sret} về \cc{epc}. Cả hai phần của lab đều chen vào \cc{usertrap()} (Hình~\ref{fig:trap}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize,node distance=3mm and 5.5mm,
+  box/.style={draw=hcmus,fill=boxbg,rounded corners=2pt,align=center,inner sep=3pt,minimum height=9mm},
+  hook/.style={draw=hcmus,fill=white,rounded corners=2pt,align=center,inner sep=3pt,minimum height=8mm},
+  arr/.style={-{Stealth[length=1.8mm]},hcmus,line width=0.6pt}]
+  \node[box] (user) {Mã user};
+  \node[box,right=of user] (uvec) {\cc{uservec}\\lưu thanh ghi\\vào trapframe};
+  \node[box,right=of uvec] (utrap) {\cc{usertrap()}\\\cc{epc = sepc}};
+  \node[box,right=of utrap] (prep) {\cc{prepare\_return()}\\\cc{sepc = epc}};
+  \node[box,right=of prep] (uret) {\cc{userret}\\nạp thanh ghi,\\\cc{sret}};
+  \draw[arr] (user) -- node[above]{trap} (uvec);
+  \draw[arr] (uvec) -- (utrap);
+  \draw[arr] (utrap) -- (prep);
+  \draw[arr] (prep) -- (uret);
+  \node[hook,below=7mm of utrap,xshift=-31mm] (sys) {scause 8: \cc{syscall()}\\\cc{sigalarm}, \cc{sigreturn} (Task 3)};
+  \node[hook,below=7mm of utrap] (tim) {\cc{devintr() == 2}: timer\\alarm đổi \cc{epc} (Task 3)};
+  \node[hook,below=7mm of utrap,xshift=31mm] (pf) {scause 13, 15: \cc{vmfault()}\\\cc{cowfault()} (Task 4)};
+  \draw[arr] (utrap.south) -- ++(0,-3.5mm) -| (sys.north);
+  \draw[arr] (utrap.south) -- (tim.north);
+  \draw[arr] (utrap.south) -- ++(0,-3.5mm) -| (pf.north);
+  \draw[arr] (uret.south) -- ++(0,-20mm) -| node[pos=0.25,below]{tiếp tục tại \cc{epc}} ([xshift=-5mm]user.west) -- (user.west);
+\end{tikzpicture}
+\caption{Đường đi của một trap từ user và chỗ Task 3, Task 4 can thiệp. Task 2 dùng chính chuỗi lời gọi \cc{usertrap()} $\rightarrow$ \cc{syscall()} $\rightarrow$ \cc{sys\_pause()} trên kernel stack.}\label{fig:trap}
+\end{figure}
+
+% =================================================================== 3
+\section{Task 1: RISC-V assembly}\label{sec:task1}
+
+\cc{user/call.c} có \cc{g(x)} trả \cc{x + 3}, \cc{f(x)} trả \cc{g(x)}, và \cc{main} gọi \cc{printf("\%d \%d\textbackslash n", f(8) + 1, 13)}. \cc{make fs.img} biên dịch tệp này với \cc{-O} và sinh \cc{user/call.asm}. Địa chỉ trong \cc{call.asm} phụ thuộc trình biên dịch, nên \cc{answers-traps.txt} ghi cả hai bản build của nhóm: [A] \cc{riscv64-linux-gnu-gcc} 13.3.0 trên máy của Hoàng và [B] \cc{riscv64-none-elf-gcc} 15.3.0 trên NixOS. Phần giải thích giống nhau ở hai bản; chỉ con số địa chỉ khác (Bảng~\ref{tab:addr}).
+
+\begin{minipage}[t]{0.47\linewidth}
+\vspace{0pt}
+\begin{lstlisting}[style=asm]
+0000000000000000 <g>:
+   0:  1141      addi   sp,sp,-16
+   ...
+   8:  250d      addiw  a0,a0,3
+   ...
+  10:  8082      ret
+0000000000000012 <f>:
+  12:  1141      addi   sp,sp,-16
+   ...
+  1a:  250d      addiw  a0,a0,3
+   ...
+  22:  8082      ret
+0000000000000024 <main>:
+   ...
+  2c:  4635      li     a2,13
+  2e:  45b1      li     a1,12
+  30:  00001517  auipc  a0,0x1
+  34:  98050513  addi   a0,a0,-1664 # 9b0
+  38:  7a0000ef  jal    7d8 <printf>
+  3c:  4501      li     a0,0
+  3e:  302000ef  jal    340 <exit>
+\end{lstlisting}
+\vspace{-2pt}
+\srcname{user/call.asm, bản build [B] (rút gọn prologue, epilogue)}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.5\linewidth}
+\vspace{0pt}
+\centering\footnotesize
+\begin{tabular}{@{}l c c@{}}
+\headrow \thd{Chi tiết trong \cc{call.asm}} & \thd{[A] gcc 13.3} & \thd{[B] gcc 15.3} \\
+\cc{li a2,13} (Q1) & \cc{0x24} & \cc{0x2c} \\
+\rowcolor{rowalt}
+\cc{li a1,12} (Q2) & \cc{0x26} & \cc{0x2e} \\
+Hàm \cc{f} (Q2) & \cc{0x0e} & \cc{0x12} \\
+\rowcolor{rowalt}
+\cc{addiw a0,a0,3} trong \cc{f} & \cc{0x14} & \cc{0x1a} \\
+Hàm \cc{printf} (Q3) & \cc{0x70e} & \cc{0x7d8} \\
+\rowcolor{rowalt}
+Lệnh \cc{jal printf} (Q3) & \cc{0x30} & \cc{0x38} \\
+\cc{ra} sau lệnh gọi (Q4) & \cc{0x34} & \cc{0x3c} \\
+\bottomrule
+\end{tabular}
+\captionof{table}{Địa chỉ ở hai bản build. Mã đã khác ngay từ \cc{g} (dài \cc{0x0e} byte ở [A], \cc{0x12} byte ở [B]), nên các hàm phía sau lệch dần.}\label{tab:addr}
+\end{minipage}
+
+\vspace{3pt}
+\textbf{Q1. Thanh ghi nào chứa tham số?} \cc{a0} đến \cc{a7} (\cc{x10} đến \cc{x17}) chứa tham số nguyên và con trỏ; \cc{fa0} đến \cc{fa7} chứa tham số số thực. Trong lời gọi \cc{printf} của \cc{main}, \cc{a0} là địa chỉ chuỗi định dạng (cặp \cc{auipc}/\cc{addi} ở \cc{0x30}, \cc{0x34}), \cc{a1} là 12 và \cc{a2} là 13 (\cc{li a2,13}).
+
+\textbf{Q2. Lời gọi \cc{f} và \cc{g} trong \cc{main} ở đâu?} Không có. Với \cc{-O}, compiler inline \cc{f} và \cc{g} rồi tính sẵn \cc{f(8) + 1 = 12}, nên \cc{main} chỉ còn \cc{li a1,12}. Hàm \cc{f} vẫn được sinh mã vì nó không \cc{static} (tệp khác có thể gọi), và trong thân \cc{f}, lời gọi \cc{g} cũng đã bị inline thành một lệnh \cc{addiw a0,a0,3}.
+
+\textbf{Q3. \cc{printf} ở địa chỉ nào?} \cc{0x7d8} ở bản [B] (\cc{0x70e} ở [A]); \cc{main} gọi nó bằng \cc{jal 7d8 <printf>} ở \cc{0x38}.
+
+\textbf{Q4. \cc{ra} bằng bao nhiêu ngay sau lệnh gọi \cc{printf}?} \cc{0x3c} ở [B] (\cc{0x34} ở [A]), là địa chỉ của \cc{li a0,0} ngay sau lệnh gọi: \cc{jal} và \cc{jalr} đều ghi \cc{pc + 4} vào \cc{ra}. Đề hỏi về \cc{jalr} vì toolchain cũ sinh cặp \cc{auipc ra,...}/\cc{jalr ...(ra)}; linker của cả hai bản build rút cặp đó thành một lệnh \cc{jal} khi đích nằm trong tầm $\pm$1 MB.
+
+\textbf{Q5. Output của \cc{printf("H\%x Wo\%s", 57616, (char *) \&i)} với \cc{i = 0x00646c72}?} \cc{HE110 World}. $57616 = \mathtt{0xE110}$, và \cc{printf} của xv6 dùng bảng chữ số hoa \cc{"0123456789ABCDEF"}. RISC-V là little-endian nên bốn byte của \cc{i} trong bộ nhớ là \cc{72 6c 64 00}, tức \cc{'r' 'l' 'd' '\textbackslash 0'}, và \cc{\%s} in \cc{rld}. Trên máy big-endian cần \cc{i = 0x726c6400} để có cùng thứ tự byte; 57616 giữ nguyên vì \cc{\%x} in giá trị số, không phụ thuộc thứ tự byte.
+
+\textbf{Q6. Sau \cc{y=} in ra gì trong \cc{printf("x=\%d y=\%d", 3)}?} Không có giá trị xác định; theo chuẩn C đây là hành vi không xác định. Theo calling convention, tham số variadic thứ hai sẽ nằm trong \cc{a2}. \cc{printf} cất \cc{a1} đến \cc{a7} xuống stack frame để \cc{va\_arg} đọc, nên \cc{\%d} thứ hai đọc bản đã cất của \cc{a2}. Nơi gọi không gán \cc{a2}, nên \cc{y} là giá trị \cc{a2} còn sót lại. Một chương trình thử của nhóm (không nộp) chạy hai đoạn mã của Q5, Q6 trên xv6 và in \cc{HE110 World} rồi \cc{x=3 y=0}: lúc gọi, \cc{a2} tình cờ bằng 0 sau lời gọi \cc{printf} ngay trước đó. Đổi mã xung quanh thì giá trị này đổi theo.
+
+% =================================================================== 4
+\Needspace{16\baselineskip}
+\section{Task 2: Backtrace}\label{sec:task2}
+
+\subsection{Thiết kế}
+Kernel được build với \cc{-fno-omit-frame-pointer}. Prologue của mỗi hàm đặt frame pointer \cc{s0} (\cc{fp}) bằng giá trị \cc{sp} lúc vào hàm, cất \cc{ra} ở \cc{fp - 8} và frame pointer của hàm gọi ở \cc{fp - 16}. \cc{r\_fp()} trong \cc{kernel/riscv.h} đọc \cc{s0} bằng inline assembly (\cc{mv \%0, s0}); prototype của \cc{backtrace()} nằm trong \cc{kernel/defs.h}. Hàm đi ngược chuỗi frame như Hình~\ref{fig:frames}:
+\begin{itemize}
+  \item Kernel stack của mỗi process là một trang căn theo \cc{PGSIZE}, nên \cc{bottom = PGROUNDDOWN(fp)} và \cc{top = bottom + PGSIZE}, tính từ frame đầu tiên, là biên của stack.
+  \item Vòng lặp dừng khi \cc{fp} ra khỏi \cc{[bottom + 16, top)}, khi \cc{fp} không căn 16 byte, hoặc khi frame pointer cũ không lớn hơn \cc{fp} hiện tại (stack mọc xuống nên frame của hàm gọi luôn ở địa chỉ cao hơn). Các điều kiện này giữ mọi lần đọc \cc{fp - 8}, \cc{fp - 16} nằm trong trang stack.
+  \item Frame ngoài cùng là của \cc{usertrap()}: \cc{uservec} đặt \cc{sp} bằng đỉnh trang rồi nhảy vào \cc{usertrap()} bằng \cc{jr}, nên \cc{fp} của nó bằng \cc{top} và vòng lặp dừng sau ba dòng.
+\end{itemize}
+
+\begin{minipage}[t]{0.56\linewidth}
+\vspace{0pt}
+\begin{lstlisting}
+void
+backtrace(void)
+{
+  uint64 fp = r_fp();
+  uint64 bottom = PGROUNDDOWN(fp);
+  uint64 top = bottom + PGSIZE;
+
+  printk("backtrace:\n");
+  // Stay on this kernel stack and stop at a broken frame link.
+  while (fp >= bottom + 16 && fp < top && (fp & 15) == 0) {
+    uint64 ra = *(uint64 *)(fp - 8);
+    uint64 caller = *(uint64 *)(fp - 16);
+    printk("%p\n", (void *)ra);
+    if (caller <= fp)
+      break;
+    fp = caller;
+  }
+}
+\end{lstlisting}
+\vspace{-2pt}
+\srcname{kernel/printk.c}
+\cc{sys\_pause()} gọi \cc{backtrace()} ở dòng đầu tiên. \cc{panic()} gọi nó sau khi in thông báo lỗi và trước khi đặt \cc{panicked = 1}, nên backtrace vẫn ra được UART.
+\end{minipage}\hfill
+\begin{minipage}[t]{0.41\linewidth}
+\vspace{0pt}
+\centering
+\begin{tikzpicture}[x=1cm,y=0.43cm,font=\scriptsize]
+  \newcommand{\cell}[3]{\draw[hcmus,fill=#3] (0,#1) rectangle (3.2,#1-1); \node at (1.6,#1-0.5) {#2};}
+  \newcommand{\frm}[2]{\draw[hcmus,line width=0.9pt] (0,#1) rectangle (3.2,#1-3); \node[anchor=east,align=right] at (-0.08,#1-0.1) {#2};}
+  \cell{12}{\cc{ra} (của user)}{white} \cell{11}{fp cũ (\cc{s0} của user)}{white} \cell{10}{biến cục bộ}{white}
+  \cell{9}{\cc{ra} $\rightarrow$ \cc{usertrap}}{boxbg} \cell{8}{fp cũ}{boxbg} \cell{7}{\dots}{white}
+  \cell{6}{\cc{ra} $\rightarrow$ \cc{syscall}}{boxbg} \cell{5}{fp cũ}{boxbg} \cell{4}{\dots}{white}
+  \cell{3}{\cc{ra} $\rightarrow$ \cc{sys\_pause}}{boxbg} \cell{2}{fp cũ}{boxbg} \cell{1}{\dots}{white}
+  \frm{12}{\cc{top}\\\cc{usertrap}} \frm{9}{\cc{syscall}} \frm{6}{\cc{sys\_pause}} \frm{3}{\cc{r\_fp()}\\\cc{backtrace}}
+  \draw[-{Stealth[length=1.6mm]},cowc] (3.2,1.5) to[out=0,in=0] (3.2,6);
+  \draw[-{Stealth[length=1.6mm]},cowc] (3.2,4.5) to[out=0,in=0] (3.2,9);
+  \draw[-{Stealth[length=1.6mm]},cowc] (3.2,7.5) to[out=0,in=0] (3.2,12);
+  \node[font=\tiny,gray,align=center] at (1.6,-0.6) {địa chỉ thấp (stack mọc xuống)};
+\end{tikzpicture}
+\captionof{figure}{Các frame trên kernel stack khi \cc{bttest} gọi \cc{pause}. Mỗi khung viền đậm là một frame, nhãn bên trái là giá trị \cc{fp} của frame đó; mũi tên cam là các liên kết \cc{fp - 16}.}\label{fig:frames}
+\end{minipage}
+
+\subsection{Kết quả và addr2line}
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.49\linewidth}\vspace{0pt}\centering
+\includegraphics[width=\linewidth]{bttest.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}\vspace{0pt}\centering
+\includegraphics[width=\linewidth]{panic.png}
+\end{minipage}
+\caption{Trái: \cc{bttest} và addr2line trên kernel đã nộp. Phải: một bản kernel tạm (không commit) gọi \cc{panic()} ngay sau \cc{backtrace()} trong \cc{sys\_pause}, để thấy backtrace in từ \cc{panic}.}\label{fig:bt}
+\end{figure}
+
+\cc{ra} trỏ vào lệnh ngay sau lệnh gọi, nên addr2line báo dòng của lệnh kế tiếp: \cc{sysproc.c:74} là \cc{argint(0, \&n)} ngay sau \cc{backtrace()}, \cc{trap.c:81} là \cc{if (killed(p))} ngay sau \cc{syscall()}. \cc{syscall.c:150} chính là dòng gọi \cc{syscalls[num]()}, vì kết quả còn được ghi vào \cc{trapframe->a0} trên cùng dòng (\cc{discriminator 1}).
+
+Ở bản có \cc{panic}, dòng thứ hai trỏ sang \cc{sys\_sigalarm} (\cc{sysproc.c:96}). \cc{panic()} được khai báo \cc{noreturn}, nên compiler đặt \cc{jal panic} làm lệnh cuối của \cc{sys\_pause} (\cc{0x80002182}); \cc{ra = 0x80002186} vì vậy là lệnh đầu của hàm kế tiếp trong tệp. Tra \cc{ra - 4} mới ra lệnh gọi trong \cc{sys\_pause}. Đây là hạn chế chung của backtrace dựa trên \cc{ra}; gdb cũng tra \cc{pc - 1} cho các frame của hàm gọi vì lý do này.
+
+% =================================================================== 5
+\section{Task 3: Alarm}\label{sec:task3}
+
+\subsection{Gọi handler (test0)}
+\cc{sigalarm} và \cc{sigreturn} được nối như mọi system call khác: \cc{entry("sigalarm")} và \cc{entry("sigreturn")} trong \cc{user/usys.pl}, số 23 và 24 trong \cc{kernel/syscall.h}, hai dòng trong bảng \cc{syscalls[]} của \cc{kernel/syscall.c}, prototype trong \cc{user/user.h}, và \cc{\$U/\_alarmtest} trong \cc{UPROGS} của \cc{Makefile}. Trạng thái alarm nằm trong \cc{struct proc}:
+
+\begin{minipage}[t]{0.3\linewidth}
+\vspace{0pt}
+\begin{lstlisting}
+struct {
+  int interval;
+  int elapsed;
+  int active;
+  uint64 handler;
+  struct trapframe saved;
+} alarm;
+\end{lstlisting}
+\vspace{-2pt}
+\srcname{kernel/proc.h, cuối struct proc}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.66\linewidth}
+\vspace{0pt}
+\begin{lstlisting}
+// give up the CPU if this is a timer interrupt.
+if (which_dev == 2) {
+  if (p->alarm.interval > 0 && !p->alarm.active &&
+      ++p->alarm.elapsed == p->alarm.interval) {
+    p->alarm.elapsed = 0;
+    p->alarm.saved = *p->trapframe;
+    p->alarm.active = 1;
+    p->trapframe->epc = p->alarm.handler;
+  }
+  yield();
+}
+\end{lstlisting}
+\vspace{-2pt}
+\srcname{kernel/trap.c, usertrap()}
+\end{minipage}
+
+\cc{interval} là số tick giữa hai lần gọi (0 là tắt), \cc{elapsed} là số tick từ lần gọi trước, \cc{active} cho biết handler đang chạy mà chưa gọi \cc{sigreturn()}, \cc{handler} là địa chỉ handler trong không gian user, \cc{saved} là bản sao trapframe lúc bị ngắt.
+\begin{itemize}
+  \item \cc{allocproc()} xóa toàn bộ \cc{p->alarm} bằng \cc{memset}; \cc{exec()} cũng xóa sau khi nạp image mới, vì handler và ngữ cảnh đã lưu thuộc image cũ. Process con của \cc{fork()} bắt đầu không có alarm.
+  \item \cc{sys\_sigalarm()} trả $-1$ khi \cc{interval < 0}, ngược lại ghi \cc{interval}, \cc{handler} và đặt \cc{elapsed = 0}. \cc{sigalarm(0, 0)} đặt \cc{interval = 0}, nên \cc{usertrap()} thôi đếm.
+  \item Tick chỉ được đếm khi \cc{which\_dev == 2}, tức ngắt timer đến lúc process đang chạy ở user mode. Khi đủ \cc{interval} tick, kernel đổi \cc{trapframe->epc}; \cc{prepare\_return()} nạp giá trị đó vào \cc{sepc}, nên \cc{sret} đưa process tới đầu handler thay vì chỗ bị ngắt.
+  \item Điều kiện bật alarm là \cc{interval > 0}, không phải \cc{handler != 0}. Trong bản build [B], \cc{periodic} của \cc{alarmtest} nằm đúng ở địa chỉ \cc{0x0} (\cc{user/alarmtest.asm}), nên test0 kiểm tra chính trường hợp này.
+\end{itemize}
+
+\subsection{Trở về đoạn mã bị ngắt (test1 đến test3)}
+\textbf{Thanh ghi được lưu và nơi lưu.} \cc{usertrap()} chép cả \cc{struct trapframe} (36 trường 8 byte, 288 byte) vào \cc{p->alarm.saved} trước khi đổi \cc{epc}:
+\begin{itemize}
+  \item \cc{epc}: lệnh sẽ chạy tiếp khi trở về đoạn mã bị ngắt.
+  \item 31 thanh ghi đa dụng: \cc{ra}, \cc{sp}, \cc{gp}, \cc{tp}, \cc{t0} đến \cc{t6}, \cc{s0} đến \cc{s11}, \cc{a0} đến \cc{a7}. Handler bắt đầu ở một điểm bất kỳ của đoạn mã bị ngắt, không qua một lệnh gọi hàm, nên đoạn mã đó chưa kịp cất các thanh ghi caller-saved (\cc{a*}, \cc{t*}, \cc{ra}). Các thanh ghi callee-saved \cc{s0} đến \cc{s11} cũng phải lưu: handler kết thúc bằng \cc{sigreturn()} chứ không \cc{ret}, nên epilogue của nó không chạy. \cc{periodic} của \cc{alarmtest} cố ý ghi \cc{s11} để kiểm tra điều này.
+  \item Bốn trường \cc{kernel\_satp}, \cc{kernel\_sp}, \cc{kernel\_trap}, \cc{kernel\_hartid} cũng được chép và khôi phục, nhưng vô hại: \cc{prepare\_return()} ghi lại chúng trước mỗi lần về user, kể cả khi process đã chuyển sang CPU khác.
+\end{itemize}
+
+\begin{minipage}[t]{0.5\linewidth}
+\vspace{0pt}
+\begin{lstlisting}
+uint64
+sys_sigreturn(void)
+{
+  struct proc *p = myproc();
+  if (!p->alarm.active)
+    return -1;
+
+  *p->trapframe = p->alarm.saved;
+  p->alarm.active = 0;
+  // syscall() writes its result to a0, so return the interrupted value.
+  return p->trapframe->a0;
+}
+\end{lstlisting}
+\vspace{-2pt}
+\srcname{kernel/sysproc.c}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.47\linewidth}
+\vspace{0pt}
+\centering
+\includegraphics[width=\linewidth]{alarmtest.png}
+\captionof{figure}{Output thật của \cc{alarmtest}. Số dấu chấm giữa hai lần \cc{alarm!} phụ thuộc tốc độ máy.}\label{fig:alarm}
+\end{minipage}
+
+\vspace{3pt}
+\begin{itemize}
+  \item \textbf{Giữ \cc{a0}.} \cc{syscall()} ghi giá trị trả về của \cc{sys\_sigreturn()} vào \cc{trapframe->a0}. Nếu hàm trả 0, \cc{a0} của đoạn mã bị ngắt bị đè. test3 đặt \cc{a0 = 0xac} rồi chạy một vòng lặp dài trong khi \cc{dummy\_handler} gọi \cc{sigreturn()}, sau đó kiểm tra \cc{a0} vẫn là \cc{0xac}. Vì vậy hàm trả về chính \cc{trapframe->a0} vừa khôi phục.
+  \item \textbf{Không gọi lồng.} \cc{active = 1} từ lúc chuyển sang handler đến khi \cc{sigreturn()}; trong khoảng đó \cc{usertrap()} không đếm tick và không gọi handler. test2 dùng \cc{slow\_handler} chạy lâu hơn nhiều tick nhưng chỉ được gọi một lần.
+  \item \textbf{Đếm lại.} \cc{elapsed = 0} mỗi lần gọi handler, nên handler được gọi định kỳ (test1 cần 10 lần). \cc{sigreturn()} khi không có handler đang chạy trả $-1$ và không đổi gì.
+\end{itemize}
+
+% =================================================================== 6
+\Needspace{14\baselineskip}
+\section{Task 4: Copy-on-write fork}\label{sec:task4}
+
+\subsection{Thiết kế tổng thể}
+\cc{fork()} dựng page table của con bằng \cc{uvmcopy()}. Với COW, \cc{uvmcopy()} chỉ chép PTE: cha và con trỏ tới cùng trang vật lý, và trang nào ghi được thì mất \cc{PTE\_W}, có thêm \cc{PTE\_COW} ở cả hai page table. Lần ghi đầu tiên của bên nào cũng gây store page fault (\cc{scause} 15). \cc{usertrap()} gọi \cc{vmfault()}; thấy trang đã được map, \cc{vmfault()} chuyển sang \cc{cowfault()}, hàm cấp bản sao riêng cho bên vừa ghi. Khi kernel ghi vào bộ nhớ user thay cho process, \cc{copyout()} dùng cùng hàm \cc{cowfault()}. Mỗi trang vật lý có một số đếm tham chiếu, và \cc{kfree()} chỉ trả trang về free list khi số đếm về 0 (Hình~\ref{fig:cow}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  pte/.style={draw=hcmus,fill=boxbg,rounded corners=1.5pt,minimum width=19mm,minimum height=6mm,align=center},
+  pg/.style={draw=hcmus,fill=white,minimum width=16mm,minimum height=9mm,align=center},
+  arr/.style={-{Stealth[length=1.6mm]},hcmus,line width=0.6pt}]
+  % (1) after fork
+  \node[font=\footnotesize\bfseries,color=hcmus] at (2.0,1.6) {(1) Sau \cc{fork()}};
+  \node[pte] (p1) at (0.9,0.6) {cha: \cc{R U}\\\textcolor{cowc}{\cc{COW}}};
+  \node[pte] (c1) at (3.1,0.6) {con: \cc{R U}\\\textcolor{cowc}{\cc{COW}}};
+  \node[pg] (P1) at (2.0,-1.0) {trang P\\count = 2};
+  \draw[arr] (p1) -- (P1); \draw[arr] (c1) -- (P1);
+  % (2) child writes
+  \node[font=\footnotesize\bfseries,color=hcmus] at (7.6,1.6) {(2) Con ghi: count = 2, sao chép};
+  \node[pte] (p2) at (6.5,0.6) {cha: \cc{R U}\\\textcolor{cowc}{\cc{COW}}};
+  \node[pte] (c2) at (8.7,0.6) {con: \cc{R W U}};
+  \node[pg] (P2) at (6.5,-1.0) {trang P\\count = 1};
+  \node[pg] (Q2) at (8.7,-1.0) {trang P'\\(bản sao)\\count = 1};
+  \draw[arr] (p2) -- (P2); \draw[arr] (c2) -- (Q2);
+  % (3) parent writes
+  \node[font=\footnotesize\bfseries,color=hcmus] at (13.2,1.6) {(3) Cha ghi: count = 1, dùng lại};
+  \node[pte] (p3) at (12.1,0.6) {cha: \cc{R W U}};
+  \node[pte] (c3) at (14.3,0.6) {con: \cc{R W U}};
+  \node[pg] (P3) at (12.1,-1.0) {trang P\\count = 1};
+  \node[pg] (Q3) at (14.3,-1.0) {trang P'\\count = 1};
+  \draw[arr] (p3) -- (P3); \draw[arr] (c3) -- (Q3);
+  \draw[gray,dashed] (4.6,1.9) -- (4.6,-1.7); \draw[gray,dashed] (10.4,1.9) -- (10.4,-1.7);
+\end{tikzpicture}
+\caption{Một trang ghi được qua ba bước. Sau bước (2), PTE của cha vẫn có \cc{PTE\_COW}; ở bước (3) \cc{cowfault()} thấy số đếm là 1 nên chỉ bật lại \cc{PTE\_W}, không cấp trang mới.}\label{fig:cow}
+\end{figure}
+
+\textbf{Bit RSW.} Bit 8 và 9 của PTE Sv39 dành cho phần mềm (RSW), phần cứng bỏ qua. Nhóm dùng bit 8: \cc{\#define PTE\_COW (1L << 8)} trong \cc{kernel/riscv.h}. Bit này chỉ được đặt cho trang trước đó có \cc{PTE\_W}. Trang text (\cc{R X U}, không có \cc{W}) được chia sẻ với quyền giữ nguyên và không có \cc{PTE\_COW}, nên ghi vào text vẫn là lỗi thật.
+
+\subsection{Đếm tham chiếu trang vật lý (Task 4b)}
+\begin{itemize}
+  \item \textbf{Kích thước và chỉ số.} \cc{kinit()} đưa vào free list các trang từ \cc{end} đến \cc{PHYSTOP}, đều nằm trên \cc{KERNBASE}. Mảng \cc{kref.count} có $(\mathtt{PHYSTOP} - \mathtt{KERNBASE}) / \mathtt{PGSIZE} = 32768$ phần tử \cc{int} (128 KB trong \cc{.bss} của kernel), chỉ số là \cc{(pa - KERNBASE) / PGSIZE}. Cách đánh chỉ số \cc{pa / PGSIZE} của đề cũng là ánh xạ một-một, nhưng cần 557\,056 phần tử; trừ \cc{KERNBASE} bỏ được 524\,288 phần tử (2 MB) cho vùng địa chỉ dưới \cc{0x80000000}, nơi không có RAM.
+  \item \textbf{Khóa.} Spinlock riêng \cc{kref.lock}, tách khỏi \cc{kmem.lock}. \cc{fork}, \cc{exit} và page fault trên các CPU khác nhau có thể cập nhật cùng một ô.
+  \item \textbf{Cập nhật.} \cc{kalloc()} đặt số đếm của trang vừa lấy là 1. \cc{kfree()} giảm số đếm; chỉ khi về 0 mới điền rác vào trang và trả về free list; số âm nghĩa là free hai lần nên kernel \cc{panic}. Lúc khởi động, \cc{freerange()} đặt số đếm 1 trước khi gọi \cc{kfree()}. \cc{krefinc()} (dùng trong \cc{fork}) và \cc{krefcount()} (dùng trong \cc{cowfault}) kiểm tra \cc{pa} rồi thao tác dưới khóa.
+\end{itemize}
+
+\begin{lstlisting}
+#define NREFPAGES      ((PHYSTOP - KERNBASE) / PGSIZE)
+#define PA2REFIDX(pa)  (((uint64)(pa) - KERNBASE) / PGSIZE)
+struct {
+  struct spinlock lock; // fork, exit and page faults on other CPUs update counts
+  int count[NREFPAGES];
+} kref;
+
+void
+kfree(void *pa)
+{
+  ...                                   // checkpa(): aligned, in [end, PHYSTOP)
+  acquire(&kref.lock);
+  count = --kref.count[PA2REFIDX(pa)];
+  release(&kref.lock);
+  if (count < 0)
+    panic("kfree: refcount");
+  if (count > 0)
+    return; // another page table still maps this page
+  memset(pa, 1, PGSIZE);                // then push it on kmem.freelist as before
+  ...
+}
+\end{lstlisting}
+\vspace{-2pt}
+\srcname{kernel/kalloc.c (rút gọn; chú thích sau \cc{...} là của báo cáo)}
+
+\subsection{Chia sẻ trang trong \texttt{uvmcopy} (Task 4a)}
+\begin{lstlisting}
+for (i = 0; i < sz; i += PGSIZE) {
+  ...                                    // skip unallocated (lazy sbrk) pages
+  if (*pte & PTE_W)
+    *pte = (*pte & ~PTE_W) | PTE_COW;    // parent now faults on its next store
+  pa = PTE2PA(*pte);
+  flags = PTE_FLAGS(*pte);               // the child gets the same flags
+  if (mappages(new, i, PGSIZE, pa, flags) != 0)
+    goto err;
+  krefinc((void *)pa);                   // the child's mapping is one more reference
+}
+\end{lstlisting}
+\vspace{-2pt}
+\srcname{kernel/vm.c, uvmcopy() (rút gọn; hai chú thích \cc{skip...}, \cc{the child gets...} là của báo cáo)}
+\begin{itemize}
+  \item \cc{krefinc()} chỉ chạy sau khi \cc{mappages()} thành công. Nếu \cc{mappages()} lỗi, \cc{uvmunmap(new, 0, i / PGSIZE, 1)} gọi \cc{kfree()} cho các trang con đã map, tức giảm đúng các tham chiếu đã tăng. PTE của cha vẫn là COW; lần ghi sau của cha thấy số đếm 1 và chỉ bật lại \cc{PTE\_W}.
+  \item TLB của cha có thể còn bản dịch cho phép ghi của các trang vừa thành COW. Không cần \cc{sfence.vma} riêng: \cc{userret} chạy \cc{sfence.vma} sau khi nạp \cc{satp} của user, trước khi cha chạy lại lệnh user nào; process của xv6 chỉ có một luồng nên không CPU nào khác đang dùng page table của cha.
+\end{itemize}
+
+\subsection{Xử lý COW page fault (Task 4c) và \texttt{copyout} (Task 4d)}
+\begin{lstlisting}
+static uint64
+cowfault(pagetable_t pagetable, uint64 va)
+{
+  ...                                    // va < MAXVA; pte = walk(pagetable, PGROUNDDOWN(va), 0)
+  if ((*pte & PTE_V) == 0 || (*pte & PTE_U) == 0 || (*pte & PTE_COW) == 0)
+    return 0;                            // not a COW page: text, guard page, unmapped
+  pa = PTE2PA(*pte);
+  flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW;
+  if (krefcount((void *)pa) == 1) {      // last sharer: reuse the page
+    *pte = PA2PTE(pa) | flags;
+    return pa;
+  }
+  if ((mem = kalloc()) == 0)
+    return 0;                            // out of memory
+  memmove(mem, (char *)pa, PGSIZE);
+  *pte = PA2PTE(mem) | flags;
+  kfree((void *)pa);                     // drop this page table's reference
+  return (uint64)mem;
+}
+// vmfault():  if (va >= psz) return 0; ... if (ismapped(pagetable, va)) { if (read) return 0;
+//                                                 return cowfault(pagetable, va); }
+// copyout():  if ((*pte & PTE_W) == 0) { if ((pa0 = cowfault(pagetable, va0)) == 0) return -1; }
+\end{lstlisting}
+\vspace{-2pt}
+\srcname{kernel/vm.c (rút gọn; chú thích ngắn và ba dòng cuối tóm tắt \cc{vmfault()}, \cc{copyout()} là của báo cáo)}
+
+\begin{itemize}
+  \item \textbf{Dùng lại trang khi số đếm là 1.} Chỉ chính process này thêm được tham chiếu tới trang (bằng \cc{fork}), mà nó đang ở trong page fault; các process khác chỉ có thể giảm số đếm. Vì vậy số đếm không thể tăng giữa lúc đọc và lúc ghi PTE. Nếu bên kia vừa exit sau khi ta đọc được 2, ta sao chép thừa một lần rồi \cc{kfree()} trang cũ về 0; kết quả vẫn đúng.
+  \item \textbf{Sao chép.} Bên đang ghi giữ tham chiếu cũ tới khi sao chép xong, nên trang nguồn không bị free giữa chừng. Bên còn lại vẫn có \cc{PTE\_COW}; khi nó ghi, số đếm là 1 nên nó dùng lại trang.
+  \item \textbf{\cc{copyout()}.} Trước đây hàm từ chối mọi PTE không có \cc{PTE\_W}. Giờ trang COW được tách bản riêng rồi kernel ghi qua địa chỉ vật lý mà \cc{cowfault()} trả về (direct map), nên không phụ thuộc TLB. Trang text không có \cc{PTE\_COW}, nên \cc{read()} vào text vẫn trả $-1$.
+\end{itemize}
+
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{5.2cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.6cm}@{}}
+\headrow \thd{Tình huống} & \thd{Đường xử lý} & \thd{Kết quả} \\
+Ghi vào trang COW còn dùng chung & \cc{vmfault()} $\rightarrow$ \cc{cowfault()}: \cc{kalloc}, \cc{memmove}, \cc{kfree} trang cũ & Process chạy tiếp trên bản riêng \\
+\rowcolor{rowalt}
+Ghi vào trang COW có số đếm 1 & \cc{cowfault()} bật \cc{PTE\_W}, bỏ \cc{PTE\_COW} & Không cấp trang mới \\
+Kernel \cc{copyout()} vào trang COW & \cc{copyout()} $\rightarrow$ \cc{cowfault()} & Như hai dòng trên \\
+\rowcolor{rowalt}
+Ghi vào text hoặc guard page (không \cc{PTE\_COW} hoặc không \cc{PTE\_U}) & \cc{cowfault()} trả 0 & User: in \cc{unexpected scause 0xf}, process bị kill. \cc{copyout()}: trả $-1$ \\
+Hết bộ nhớ khi sao chép & \cc{kalloc()} trả 0 nên \cc{cowfault()} trả 0; trang cũ không bị đụng tới & Process bị kill (hoặc \cc{copyout()} trả $-1$); kernel không panic \\
+\rowcolor{rowalt}
+\cc{va >= p->sz} hoặc \cc{va >= MAXVA}; load fault trên trang đã map & \cc{vmfault()} trả 0 trước khi gọi \cc{cowfault()} & Process bị kill \\
+\bottomrule
+\end{tabularx}
+\caption{Cách kernel xử lý từng loại lần ghi.}\label{tab:cases}
+\end{table}
+
+% =================================================================== 7
+\Needspace{5\baselineskip}
+\section{Kiểm thử}\label{sec:test}
+
+Hình~\ref{fig:grade} là toàn bộ output của \cc{make grade} trên hai nhánh: \cc{traps} đạt 95/95, \cc{cow} đạt 130/130, kể cả \cc{usertests -q} với bước kiểm tra mất trang \cc{countfree()}.
+
+\begin{figure}[tb]
+\centering
+\begin{minipage}[t]{0.495\linewidth}\vspace{0pt}\centering
+\includegraphics[width=\linewidth]{grade-traps.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.495\linewidth}\vspace{0pt}\centering
+\includegraphics[width=\linewidth]{grade-cow.png}
+\end{minipage}
+\caption{Toàn bộ output của \cc{make grade} trên nhánh \cc{traps} (trái, 95/95) và \cc{cow} (phải, 130/130), chạy với \cc{MAKEFLAGS=s} và \cc{GRADEFLAGS=-{}-color=always}. Hai cảnh báo \cc{-z relro}, \cc{-z now} đến từ trình bao linker của Nix, cảnh báo segment RWX đến từ linker script gốc của xv6; cả ba không liên quan đến thay đổi của nhóm.}\label{fig:grade}
+\end{figure}
+
+\begin{minipage}[t]{0.52\linewidth}
+\vspace{0pt}
+Ngoài grader, nhóm chạy lại \cc{cowtest} và một chương trình thử tải \cc{cowstress} (không nộp) trên cả 1 và 3 CPU. Mọi vòng của \cc{cowstress} chạy trong một process con. Trước và sau đó, process cha gọi \cc{countfree()}: hàm này fork một process \cc{sbrk} từng trang tới khi hết bộ nhớ và đếm số trang lấy được, giống hàm cùng tên trong \cc{usertests}. Mỗi vòng có bốn phép thử:
+\begin{itemize}
+  \item \cc{oom}: chiếm 2/3 RAM, \cc{fork}, cho con ghi mọi trang. Con bị kill khi COW fault hết bộ nhớ (\cc{status -1}), dữ liệu của cha còn nguyên.
+  \item \cc{text}: con ghi vào \cc{main} (\cc{stval=0xb4}) bị kill; \cc{read()} từ pipe vào text trả $-1$.
+  \item \cc{copyout}: con \cc{read()} 200 byte vào buffer COW ở \cc{0x1FB0}, vắt qua biên trang \cc{0x2000}; con thấy dữ liệu mới, cha giữ dữ liệu cũ.
+  \item \cc{many}: tám con cùng ghi vào 64 trang heap chung, mỗi con một giá trị.
+\end{itemize}
+Cả ba vòng đạt, và số trang trống trước, sau bằng nhau (32\,429). Codex (mục~\ref{sec:refs}) chạy thêm \cc{cowtest} 5 lần liên tiếp rồi \cc{usertests -q} trong cùng một lần boot với 1 CPU; tất cả đạt.
+\end{minipage}\hfill
+\begin{minipage}[t]{0.45\linewidth}
+\vspace{0pt}
+\centering
+\includegraphics[width=\linewidth]{cowtest.png}
+\captionof{figure}{\cc{cowtest} và \cc{cowstress} trên 3 CPU. \cc{[...]} là vòng 2 và 3, giống vòng 1 (chỉ khác pid). Các dòng \cc{usertrap()} là những process bị kill có chủ ý.}\label{fig:cowtest}
+\end{minipage}
+
+\vspace{4pt}
+\textbf{Hai điều thấy được khi viết bài thử.} Ở lần chạy đầu của \cc{oom}, chính process cha bị kill. \cc{kwait()} gọi \cc{copyout()} để ghi mã thoát vào stack của cha trước khi \cc{freeproc()} giải phóng bộ nhớ của con. Trang stack của cha vẫn là COW, nên \cc{copyout()} cần một trang mới đúng lúc con (đã là zombie) còn giữ gần hết RAM; \cc{copyout()} lỗi, \cc{wait()} trả $-1$, và lần ghi stack tiếp theo của cha bị kill. Đây là hành vi đúng theo đề (hết bộ nhớ thì kill), không phải lỗi đếm tham chiếu; bài thử cho cha ghi vào stack ngay sau \cc{fork} để kết quả ổn định. Lần thứ hai, khi đếm trang trống ngay trong process đã chạy các vòng, kết quả thiếu 42 trang. Đó là các trang page table mức 0 mà process vẫn giữ sau khi \cc{sbrk} co lại: heap khoảng 84 MB trải trên 43 vùng 2 MB, vùng đầu đã có trang page table từ trước, nên thêm 42 trang. Đếm ở process cha thì không thiếu trang nào.
+
+% =================================================================== 8
+\Needspace{14\baselineskip}
+\section{Thảo luận và tự đánh giá}\label{sec:discussion}
+
+\subsection{Khó khăn và cách xử lý}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{5.2cm} >{\raggedright\arraybackslash}X@{}}
+\headrow \thd{Vấn đề} & \thd{Nguyên nhân và cách xử lý} \\
+Địa chỉ trong \cc{call.asm} khác giữa hai máy & Hai phiên bản gcc sinh prologue khác nhau. Ghi cả hai bản build vào \cc{answers-traps.txt} (Bảng~\ref{tab:addr}). \\
+\rowcolor{rowalt}
+Backtrace từ \cc{panic} trỏ sang \cc{sys\_sigalarm} & \cc{panic} là \cc{noreturn}, \cc{ra} rơi vào hàm kế tiếp; tra \cc{ra - 4} (mục~\ref{sec:task2}). \\
+Process cha bị kill trong phép thử \cc{oom} & \cc{kwait()} \cc{copyout} mã thoát trước khi giải phóng bộ nhớ của con; cho cha ghi stack trước (mục~\ref{sec:test}). \\
+\rowcolor{rowalt}
+Số trang trống lệch 42 trang & Trang page table còn giữ sau khi \cc{sbrk} co lại; đếm ở process khác. \\
+Nhiều \cc{make grade} chạy song song lỗi kết nối GDB & Cổng GDB mặc định tính từ uid nên trùng nhau; truyền \cc{GDBPORT} riêng cho từng lần chạy. \\
+\bottomrule
+\end{tabularx}
+\caption{Các khó khăn gặp phải.}
+\end{table}
+
+\subsection{Hạn chế}
+\begin{itemize}
+  \item Trong lúc handler chạy, tick không được đếm, nên khoảng cách giữa hai lần gọi handler là \cc{interval} cộng thời gian chạy handler. Tick chỉ được đếm khi process đang ở user mode.
+  \item Con được \cc{fork()} trong lúc handler đang chạy không mang trạng thái alarm, nên \cc{sigreturn()} trong con trả $-1$ và con chạy tiếp ngay trong handler. Đề không quy định trường hợp này.
+  \item Khi hết bộ nhớ, process nào gặp COW fault trước sẽ bị kill, kể cả process cha (mục~\ref{sec:test}).
+  \item \cc{copyout()} chỉ kiểm tra theo trang, nên có thể ghi quá \cc{p->sz} trong phần đuôi của trang heap cuối cùng. Lỗi này có sẵn trong mã gốc \cc{04d468d}, không liên quan đến COW; nhóm giữ nguyên.
+\end{itemize}
+
+\subsection{Tự đánh giá theo rubric}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l c l >{\raggedright\arraybackslash}X@{}}
+\headrow \thd{Hạng mục} & \thd{Điểm} & \thd{Mức} & \thd{Minh chứng} \\
+T1. RISC-V assembly & 1.0 & Xuất sắc & Q1 đến Q6 có trích \cc{call.asm}, địa chỉ của cả hai bản build; Q5, Q6 chạy thử trên xv6. \\
+\rowcolor{rowalt}
+T2. Backtrace & 1.5 & Xuất sắc & Đạt \cc{backtrace test}; \cc{r\_fp()}, offset $-8$/$-16$, dừng ở biên trang; gọi từ \cc{sys\_pause} và \cc{panic}; addr2line khớp (Hình~\ref{fig:bt}). \\
+T3a. Alarm, test0 & 0.75 & Xuất sắc & Đủ các bước nối system call; khởi tạo trong \cc{allocproc}; chỉ đếm khi \cc{which\_dev == 2}; handler ở \cc{0x0}. \\
+\rowcolor{rowalt}
+T3b. Alarm, test1 đến 3 & 1.25 & Xuất sắc & Lưu và khôi phục cả trapframe; đếm lại; không gọi lồng; giữ \cc{a0}; \cc{usertests -q} đạt. \\
+T4a. \cc{uvmcopy} & 1.0 & Xuất sắc & Bit 8 (RSW); bỏ \cc{PTE\_W} và đặt \cc{PTE\_COW} cho cả hai bên, chỉ với trang ghi được; text dùng chung chỉ đọc; đạt \cc{simple}. \\
+\rowcolor{rowalt}
+T4b. Đếm tham chiếu & 1.0 & Xuất sắc & Mảng 32\,768 phần tử, chỉ số theo \cc{pa}, khóa riêng; không mất trang (\cc{usertests}, \cc{cowstress}); đạt \cc{three}, \cc{forkfork}. \\
+T4c. COW page fault & 1.25 & Xuất sắc & Sao chép hoặc dùng lại khi số đếm là 1; kill khi hết bộ nhớ hoặc ghi vào trang chỉ đọc thật; kiểm tra địa chỉ sai (Bảng~\ref{tab:cases}). \\
+\rowcolor{rowalt}
+T4d. \cc{copyout} & 0.75 & Xuất sắc & Cùng \cc{cowfault()}; đạt \cc{file}, \cc{ALL COW TESTS PASSED}, \cc{ALL TESTS PASSED}. \\
+Mã, git, \cc{time.txt} & 0.5 & Tốt & Có chú thích ở chỗ quan trọng. \cc{cow}: mỗi bước một commit; \cc{traps}: mã Part 1 nằm trong một commit lớn. \cc{time.txt} có trên cả hai nhánh. \\
+\rowcolor{rowalt}
+Báo cáo & 1.0 & Xuất sắc & Đủ các mục của đề, ảnh \cc{make grade} của hai nhánh, không quá 12 trang. \\
+\bottomrule
+\end{tabularx}
+\caption{Nhóm tự đánh giá theo rubric của đề. Đây không phải điểm đã được giảng viên xác nhận.}
+\end{table}
+
+% =================================================================== 9
+\section{Tài liệu tham khảo}\label{sec:refs}
+\begin{enumerate}[label={[\arabic*]},leftmargin=2.2em,itemsep=3pt,before=\raggedright]
+  \item CS333 Hệ điều hành, \emph{Lab 4: Traps \& Copy-on-Write Fork} (đề bài, yêu cầu nộp bài và rubric), 2026.
+  \item MIT 6.1810, \emph{Lab: Traps} và \emph{Lab: Copy-on-Write Fork for xv6}, Fall 2026. \url{https://pdos.csail.mit.edu/6.828/2026/labs/traps.html}, \url{https://pdos.csail.mit.edu/6.828/2026/labs/cow.html}
+  \item R. Cox, M. F. Kaashoek, R. Morris, \emph{xv6: a simple, Unix-like teaching operating system (RISC-V)}, chương 3 (page table) và chương 4 (trap và system call). \url{https://mit-pdos.github.io/xv6-riscv-book/}
+  \item \emph{The RISC-V Instruction Set Manual, Volume II: Privileged Architecture}: \cc{scause}, \cc{sepc}, \cc{stval}, định dạng PTE Sv39 và bit RSW. \url{https://github.com/riscv/riscv-isa-manual}
+  \item \emph{RISC-V ELF psABI}: calling convention, thanh ghi tham số và hàm variadic. \url{https://github.com/riscv-non-isa/riscv-elf-psabi-doc}
+  \item J. Corbet, \emph{Patching until the COWs come home}, LWN.net, 2021. \url{https://lwn.net/Articles/849638/}
+  \item Mã nguồn xv6-labs-2026, nhánh \cc{traps} và \cc{cow}: \cc{kernel/\{trap,syscall,sysproc,proc,exec,printk,vm,kalloc\}.c}, \cc{kernel/trampoline.S}, \cc{kernel/riscv.h}, \cc{user/\{call,alarmtest,cowtest\}.c}.
+  \item Công cụ AI. Claude Code (Anthropic): viết mã Part 2 (Task 4a đến 4d) theo yêu cầu của nhóm và tách thành từng commit; chạy \cc{make grade}, \cc{cowtest} và chương trình thử \cc{cowstress}; đối chiếu địa chỉ Q1 đến Q4 với bản build NixOS và ghi \cc{time.txt}; render ảnh từ log và soạn, biên tập báo cáo. Codex (OpenAI): rà soát Part 1 (chạy grader, đối chiếu \cc{call.asm}, kiểm tra backtrace và alarm theo rubric) và rà soát mã COW (grader, \cc{cowtest} 5 lần với 1 CPU, đọc mã tìm lỗi). Nhóm chịu trách nhiệm về toàn bộ nội dung bài nộp.
+\end{enumerate}
+
+\end{document}
