@@ -82,8 +82,16 @@ usertrap(void)
     kexit(-1);
 
   // give up the CPU if this is a timer interrupt.
-  if (which_dev == 2)
+  if (which_dev == 2) {
+    if (p->alarm.interval > 0 && !p->alarm.active &&
+        ++p->alarm.elapsed == p->alarm.interval) {
+      p->alarm.elapsed = 0;
+      p->alarm.saved = *p->trapframe;
+      p->alarm.active = 1;
+      p->trapframe->epc = p->alarm.handler;
+    }
     yield();
+  }
 
   prepare_return();
 

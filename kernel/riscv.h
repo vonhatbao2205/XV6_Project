@@ -1,5 +1,13 @@
 #ifndef __ASSEMBLER__
 
+static inline uint64
+r_fp(void)
+{
+  uint64 fp;
+  asm volatile("mv %0, s0" : "=r"(fp));
+  return fp;
+}
+
 // which hart (core) is this?
 static inline uint64
 r_mhartid()

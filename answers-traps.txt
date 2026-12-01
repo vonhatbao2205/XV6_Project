@@ -1,0 +1,28 @@
+Task 1: RISC-V assembly
+Disassembly: user/call.asm, built with riscv64-linux-gnu-gcc 13.3.0.
+
+1. The integer argument registers are a0 through a7. In main's call to
+   printf, a0 holds the format string and a1 and a2 hold the values for
+   the two conversions. At 0x24, li a2,13 loads the second value.
+
+2. main has no call to f or g. The compiler folded f(8) + 1 into 12,
+   loaded by li a1,12 at 0x26. The emitted standalone f at 0x0e also
+   inlines g: addiw a0,a0,3 at 0x14 computes the result directly.
+
+3. printf begins at 0x70e. The instruction at 0x30 is jal 70e <printf>.
+
+4. The value written to ra is 0x34, the address of the next instruction
+   (li a0,0). This build emits a four-byte jal at 0x30. A four-byte jalr
+   would likewise store the address immediately following the call.
+
+5. The output is HE110 World. In little-endian memory, i is stored as
+   72 6c 64 00, so the bytes read by %s spell "rld" and end in NUL.
+   On a big-endian machine, i must be 0x726c6400 to place those bytes in
+   that order. The integer 57616 stays the same: %x formats its numeric
+   value, E110, independent of the byte order of i.
+
+6. There is no specified value after y=. The second %d asks for a
+   variadic argument the caller did not supply, so the C behavior is
+   undefined. In this xv6 RISC-V build, the second integer argument slot
+   after the format string corresponds to a2. Reading that slot can
+   print whatever value happens to be there.
