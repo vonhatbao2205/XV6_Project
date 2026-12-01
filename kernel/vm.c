@@ -325,6 +325,48 @@ err:
   return -1;
 }
 
+// Handle a write to the copy-on-write page that holds va.
+// If other page tables still share the physical page, copy it into a new
+// page; if this page table holds the only reference, reuse the page.
+// Either way the PTE becomes writable and loses PTE_COW.
+// Returns the physical address now mapped at va, or 0 if va is not a COW
+// page (unmapped, not user-accessible, or genuinely read-only) or if
+// memory runs out. The caller kills the process in those cases.
+static uint64
+cowfault(pagetable_t pagetable, uint64 va)
+{
+  pte_t *pte;
+  uint64 pa;
+  char *mem;
+  uint flags;
+
+  if (va >= MAXVA)
+    return 0;
+  va = PGROUNDDOWN(va);
+  if ((pte = walk(pagetable, va, 0)) == 0)
+    return 0;
+  if ((*pte & PTE_V) == 0 || (*pte & PTE_U) == 0 || (*pte & PTE_COW) == 0)
+    return 0;
+
+  pa = PTE2PA(*pte);
+  flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW;
+
+  // A count of one means every other sharer has already copied the page
+  // or exited. Only this process could add a reference (by forking), and
+  // it is busy handling this fault, so the count cannot grow meanwhile.
+  if (krefcount((void *)pa) == 1) {
+    *pte = PA2PTE(pa) | flags;
+    return pa;
+  }
+
+  if ((mem = kalloc()) == 0)
+    return 0;
+  memmove(mem, (char *)pa, PGSIZE);
+  *pte = PA2PTE(mem) | flags;
+  kfree((void *)pa); // drop this page table's reference to the shared page
+  return (uint64)mem;
+}
+
 // mark a PTE invalid for user access.
 // used by exec for the user stack guard page.
 void
@@ -451,10 +493,14 @@ copyinstr(pagetable_t pagetable, uint64 psz, char *dst, uint64 srcva,
   }
 }
 
-// allocate and map user memory if process is referencing a page
-// that was lazily allocated in sys_sbrk().
-// returns 0 if va is invalid or already mapped, or if
-// out of physical memory, and physical address if successful.
+// handle a page fault at va:
+// - a write to a copy-on-write page gets a private, writable copy
+//   (see cowfault()).
+// - a reference to a page that was lazily allocated in sys_sbrk()
+//   gets a fresh zeroed page.
+// returns 0 if va is invalid, if the page is already mapped and the
+// fault is not a write to a COW page (e.g. a write to read-only text),
+// or if out of physical memory, and physical address if successful.
 uint64
 vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
 {
@@ -464,7 +510,9 @@ vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
     return 0;
   va = PGROUNDDOWN(va);
   if (ismapped(pagetable, va)) {
-    return 0;
+    if (read)
+      return 0;
+    return cowfault(pagetable, va);
   }
   mem = (uint64)kalloc();
   if (mem == 0)

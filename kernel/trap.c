@@ -71,8 +71,11 @@ usertrap(void)
   } else if ((r_scause() == 15 || r_scause() == 13) &&
              vmfault(p->pagetable, p->sz, r_stval(),
                      (r_scause() == 13) ? 1 : 0) != 0) {
-    // page fault on lazily-allocated page
+    // page fault on a lazily-allocated page, or a store to a
+    // copy-on-write page; vmfault() mapped a usable page.
   } else {
+    // includes stores to read-only pages that are not COW (e.g. text)
+    // and COW faults that ran out of memory: kill the process.
     printk("usertrap(): unexpected scause 0x%lx pid=%d\n", r_scause(), p->pid);
     printk("            sepc=0x%lx stval=0x%lx\n", r_sepc(), r_stval());
     setkilled(p);

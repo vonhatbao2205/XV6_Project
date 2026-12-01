@@ -398,6 +398,11 @@ typedef uint64 *pagetable_t; // 512 PTEs
 #define PTE_X (1L << 3)
 #define PTE_U (1L << 4) // user can access
 
+// Bits 8-9 of a PTE are reserved for software (RSW); the hardware ignores
+// them. Bit 8 marks a copy-on-write page: it was writable before fork()
+// shared it, so a store fault on it must give the process a private copy.
+#define PTE_COW (1L << 8)
+
 // shift a physical address to the right place for a PTE.
 #define PA2PTE(pa) ((((uint64)pa) >> 12) << 10)
 
