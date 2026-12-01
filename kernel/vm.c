@@ -323,8 +323,9 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   return 0;
 
 err:
-  // Parent PTEs already marked PTE_COW stay that way; the parent's next
-  // store finds a reference count of one and just makes the page writable.
+  // Parent PTEs already marked PTE_COW stay that way. On the parent's next
+  // store, cowfault() reuses the page if its count is one, or copies it if
+  // another process (e.g. a child from an earlier fork) still maps it.
   uvmunmap(new, 0, i / PGSIZE, 1);
   return -1;
 }
