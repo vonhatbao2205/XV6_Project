@@ -165,7 +165,7 @@
 
 \textbf{Môi trường.} NixOS (x86-64) với \cc{shell.nix} của nhóm (có trên nhánh \cc{pgtbl}): \cc{riscv64-none-elf-gcc} 15.3.0, Binutils 2.46, QEMU 10.2.4 (3 CPU), Python 3.13 và \cc{pexpect} 4.9. Mã nguồn lấy từ \cc{git://g.csail.mit.edu/xv6-labs-2026}, nhánh \cc{traps} (commit gốc \cc{cdb46aa}) và \cc{cow} (\cc{04d468d}). Nhóm không sửa \cc{grade-lab-traps}, \cc{grade-lab-cow}, \cc{gradelib.py}, \cc{user/bttest.c}, \cc{user/alarmtest.c}, \cc{user/cowtest.c}, \cc{user/usertests.c}. Part 1 được viết trên máy của Hoàng (\cc{riscv64-linux-gnu-gcc} 13.3.0); mọi số liệu và hình trong báo cáo lấy từ các lần chạy trên NixOS. Mỗi hình là output thật: một script \cc{pexpect} (nằm ngoài repo) điều khiển QEMU và lưu log, rồi log được render thành ảnh với bảng màu của báo cáo Lab 3. Nhiều lần \cc{make grade} chạy song song phải dùng cổng GDB khác nhau (\cc{make GDBPORT=...}), vì mặc định cổng được tính từ uid nên các lần chạy trùng nhau.
 
-\textbf{Đường đi của một trap.} Khi process gọi \cc{ecall}, bị ngắt timer hay gặp page fault, CPU nhảy tới \cc{uservec} trong \cc{kernel/trampoline.S}. \cc{uservec} lưu 31 thanh ghi đa dụng của user vào \cc{p->trapframe}, chuyển sang kernel page table và kernel stack, rồi gọi \cc{usertrap()}. \cc{usertrap()} chép \cc{sepc} vào \cc{trapframe->epc} và xử lý theo \cc{scause}: 8 là system call, \cc{devintr()} trả 2 khi có ngắt timer, 13 và 15 là page fault khi đọc và khi ghi. Trên đường về, \cc{prepare\_return()} ghi lại các trường \cc{kernel\_*} của trapframe và đặt \cc{sepc = trapframe->epc}; \cc{userret} nạp lại thanh ghi, đổi \cc{satp} (kèm \cc{sfence.vma}) rồi \cc{sret} về \cc{epc}. Cả hai phần của lab đều chen vào \cc{usertrap()} (Hình~\ref{fig:trap}).
+\textbf{Đường đi của một trap.} Khi process gọi \cc{ecall}, bị ngắt timer hay gặp page fault, CPU nhảy tới \cc{uservec} trong \cc{kernel/trampoline.S}. \cc{uservec} lưu 31 thanh ghi đa dụng của user vào \cc{p->trapframe}, chuyển sang kernel page table và kernel stack, rồi gọi \cc{usertrap()} bằng \cc{jalr t0}. \cc{usertrap()} chép \cc{sepc} vào \cc{trapframe->epc} và xử lý theo \cc{scause}: 8 là system call, \cc{devintr()} trả 2 khi có ngắt timer, 13 và 15 là page fault khi đọc và khi ghi. Trên đường về, \cc{prepare\_return()} ghi lại các trường \cc{kernel\_*} của trapframe và đặt \cc{sepc = trapframe->epc}; \cc{usertrap()} trả giá trị \cc{satp} của user trong \cc{a0} và quay về \cc{userret}, lệnh nằm ngay sau \cc{jalr t0}. \cc{userret} đổi \cc{satp} sang user page table (kèm \cc{sfence.vma}), khôi phục các thanh ghi user từ trapframe, rồi \cc{sret} về địa chỉ trong \cc{sepc}. Cả hai phần của lab đều chen vào \cc{usertrap()} (Hình~\ref{fig:trap}).
 
 \begin{figure}[H]
 \centering
@@ -177,7 +177,7 @@
   \node[box,right=of user] (uvec) {\cc{uservec}\\lưu thanh ghi\\vào trapframe};
   \node[box,right=of uvec] (utrap) {\cc{usertrap()}\\\cc{epc = sepc}};
   \node[box,right=of utrap] (prep) {\cc{prepare\_return()}\\\cc{sepc = epc}};
-  \node[box,right=of prep] (uret) {\cc{userret}\\nạp thanh ghi,\\\cc{sret}};
+  \node[box,right=of prep] (uret) {\cc{userret}\\đổi \cc{satp}, nạp\\thanh ghi, \cc{sret}};
   \draw[arr] (user) -- node[above]{trap} (uvec);
   \draw[arr] (uvec) -- (utrap);
   \draw[arr] (utrap) -- (prep);
@@ -268,7 +268,7 @@ Kernel được build với \cc{-fno-omit-frame-pointer}. Prologue của mỗi h
 \begin{itemize}
   \item Kernel stack của mỗi process là một trang căn theo \cc{PGSIZE}, nên \cc{bottom = PGROUNDDOWN(fp)} và \cc{top = bottom + PGSIZE}, tính từ frame đầu tiên, là biên của stack.
   \item Vòng lặp dừng khi \cc{fp} ra khỏi \cc{[bottom + 16, top)}, khi \cc{fp} không căn 16 byte, hoặc khi frame pointer cũ không lớn hơn \cc{fp} hiện tại (stack mọc xuống nên frame của hàm gọi luôn ở địa chỉ cao hơn). Các điều kiện này giữ mọi lần đọc \cc{fp - 8}, \cc{fp - 16} nằm trong trang stack.
-  \item Frame ngoài cùng là của \cc{usertrap()}: \cc{uservec} đặt \cc{sp} bằng đỉnh trang rồi nhảy vào \cc{usertrap()} bằng \cc{jr}, nên \cc{fp} của nó bằng \cc{top} và vòng lặp dừng sau ba dòng.
+  \item Frame ngoài cùng là của \cc{usertrap()}: \cc{uservec} đặt \cc{sp} bằng đỉnh kernel stack rồi gọi \cc{usertrap()} bằng \cc{jalr t0}. Frame này lưu địa chỉ trở về \cc{userret} trong trampoline. Vì frame pointer của nó bằng \cc{top}, vòng lặp dừng trước khi duyệt frame này, sau ba dòng.
 \end{itemize}
 
 \begin{minipage}[t]{0.56\linewidth}
@@ -303,7 +303,7 @@ backtrace(void)
 \begin{tikzpicture}[x=1cm,y=0.43cm,font=\scriptsize]
   \newcommand{\cell}[3]{\draw[hcmus,fill=#3] (0,#1) rectangle (3.2,#1-1); \node at (1.6,#1-0.5) {#2};}
   \newcommand{\frm}[2]{\draw[hcmus,line width=0.9pt] (0,#1) rectangle (3.2,#1-3); \node[anchor=east,align=right] at (-0.08,#1-0.1) {#2};}
-  \cell{12}{\cc{ra} (của user)}{white} \cell{11}{fp cũ (\cc{s0} của user)}{white} \cell{10}{biến cục bộ}{white}
+  \cell{12}{\cc{ra} $\rightarrow$ \cc{userret}}{white} \cell{11}{fp cũ (\cc{s0} của user)}{white} \cell{10}{biến cục bộ}{white}
   \cell{9}{\cc{ra} $\rightarrow$ \cc{usertrap}}{boxbg} \cell{8}{fp cũ}{boxbg} \cell{7}{\dots}{white}
   \cell{6}{\cc{ra} $\rightarrow$ \cc{syscall}}{boxbg} \cell{5}{fp cũ}{boxbg} \cell{4}{\dots}{white}
   \cell{3}{\cc{ra} $\rightarrow$ \cc{sys\_pause}}{boxbg} \cell{2}{fp cũ}{boxbg} \cell{1}{\dots}{white}
@@ -509,7 +509,7 @@ for (i = 0; i < sz; i += PGSIZE) {
 \vspace{-2pt}
 \srcname{kernel/vm.c, uvmcopy() (rút gọn; hai chú thích \cc{skip...}, \cc{the child gets...} là của báo cáo)}
 \begin{itemize}
-  \item \cc{krefinc()} chỉ chạy sau khi \cc{mappages()} thành công. Nếu \cc{mappages()} lỗi, \cc{uvmunmap(new, 0, i / PGSIZE, 1)} gọi \cc{kfree()} cho các trang con đã map, tức giảm đúng các tham chiếu đã tăng. PTE của cha vẫn là COW; lần ghi sau của cha thấy số đếm 1 và chỉ bật lại \cc{PTE\_W}.
+  \item \cc{krefinc()} chỉ chạy sau khi \cc{mappages()} thành công. Nếu \cc{mappages()} lỗi, \cc{uvmunmap(new, 0, i / PGSIZE, 1)} gọi \cc{kfree()} cho các trang con đã map, tức giảm đúng các tham chiếu đã tăng. PTE của cha vẫn có thể giữ cờ COW. Ở lần ghi tiếp theo, \cc{cowfault()} dùng lại trang nếu số đếm bằng 1; nếu trang còn được process khác tham chiếu (ví dụ một con từ lần \cc{fork()} thành công trước đó), kernel tạo bản sao riêng.
   \item TLB của cha có thể còn bản dịch cho phép ghi của các trang vừa thành COW. Không cần \cc{sfence.vma} riêng: \cc{userret} chạy \cc{sfence.vma} sau khi nạp \cc{satp} của user, trước khi cha chạy lại lệnh user nào; process của xv6 chỉ có một luồng nên không CPU nào khác đang dùng page table của cha.
 \end{itemize}
 
