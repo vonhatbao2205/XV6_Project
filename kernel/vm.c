@@ -335,7 +335,8 @@ err:
 // Either way the PTE becomes writable and loses PTE_COW.
 // Returns the physical address now mapped at va, or 0 if va is not a COW
 // page (unmapped, not user-accessible, or genuinely read-only) or if
-// memory runs out. The caller kills the process in those cases.
+// memory runs out. On 0, a store fault from user space kills the process
+// (usertrap() via vmfault()), and copyout() returns -1 to the system call.
 static uint64
 cowfault(pagetable_t pagetable, uint64 va)
 {
