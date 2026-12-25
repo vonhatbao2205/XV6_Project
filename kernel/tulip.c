@@ -15,6 +15,7 @@
 
 // The CSRs used here (Section 3.2.2). Each is 32 bits wide, and they
 // are 8 bytes apart.
+#define CSR_TX_POLL 1 // write: look for frames to transmit
 #define CSR_RX_LIST 3 // address of the receive ring
 #define CSR_TX_LIST 4 // address of the transmit ring
 #define CSR_OPMODE  6 // start and stop the device
@@ -38,7 +39,11 @@ struct tx_desc {
   uint32 unused;  // TDES3
 };
 
-#define TDES1_TER (1 << 25) // last descriptor of the ring
+#define TDES0_OWN (1U << 31) // set: the NIC owns the descriptor
+#define TDES1_TER (1 << 25)  // last descriptor of the ring
+#define TDES1_FS  (1 << 29)  // buffer holds the start of the frame
+#define TDES1_LS  (1 << 30)  // buffer holds the end of the frame
+#define TDES1_IC  (1U << 31) // interrupt when transmitted
 
 // Receive descriptor (Figure 4-2).
 struct rx_desc {
@@ -54,14 +59,25 @@ struct rx_desc {
 #define NTX 16
 #define NRX 16
 #define RX_BUF_SIZE 1020 // must be a multiple of 4
+#define FRAME_MAX   1514 // Ethernet header and 1500 bytes, without CRC
 
 static volatile uint64 *regs; // CSR0
+
+// Protects the rings and everything below. The interrupt handler must
+// not hold it while calling net_rx(), since arp_rx() calls tulip_xmit().
+static struct spinlock tulip_lock;
 
 // The kernel maps RAM at its physical address, so a pointer to a ring or
 // a buffer is also the address the NIC needs for DMA. The NIC writes
 // descriptors too, hence volatile.
 static volatile struct tx_desc tx_ring[NTX] __attribute__((aligned(16)));
 static volatile struct rx_desc rx_ring[NRX] __attribute__((aligned(16)));
+
+// tx_bufs[i] is the buffer tx_ring[i] is sending, or 0 if the
+// descriptor is free. Once the NIC has a buffer, only tx_reclaim()
+// may free it.
+static char *tx_bufs[NTX];
+static int tx_next; // next descriptor to fill
 
 static void
 csr_write(int n, uint32 val)
@@ -80,6 +96,19 @@ rx_give(int i, char *buf)
   rx_ring[i].status = RDES0_OWN;
 }
 
+// Free the buffer of every frame the NIC has finished sending.
+// Caller must hold tulip_lock.
+static void
+tx_reclaim(void)
+{
+  for (int i = 0; i < NTX; i++) {
+    if (tx_bufs[i] && (tx_ring[i].status & TDES0_OWN) == 0) {
+      kfree(tx_bufs[i]);
+      tx_bufs[i] = 0;
+    }
+  }
+}
+
 //
 // called by pci_init().
 // csrs is the memory address at which the
@@ -89,6 +118,7 @@ void
 tulip_init(volatile uint64 *csrs)
 {
   regs = csrs;
+  initlock(&tulip_lock, "tulip");
 
   // the driver owns every transmit descriptor until it has a frame to send.
   for (int i = 0; i < NTX; i++) {
@@ -112,15 +142,43 @@ tulip_init(volatile uint64 *csrs)
   csr_write(CSR_OPMODE, OPMODE_MBO | OPMODE_ST | OPMODE_SR | OPMODE_PR);
 }
 
-
 //
-// buf contains an ethernet frame.
-// tulip_xmit() should ask the tulip NIC to transmit the packet.
-// the tulip driver should kfree(buf) when it's done.
+// buf contains an ethernet frame. ask the NIC to transmit it, without
+// waiting for that to finish. the driver always takes over buf: it calls
+// kfree(buf) once the NIC is done, or right away on failure.
+// returns 0, or -1 if len is bad or the transmit ring is full.
 //
-void
+int
 tulip_xmit(char *buf, int len)
 {
-  // Your code here.
-  
+  // a longer frame is illegal, and len would overflow its field in TDES1.
+  if (len <= 0 || len > FRAME_MAX) {
+    kfree(buf);
+    return -1;
+  }
+
+  acquire(&tulip_lock);
+
+  tx_reclaim();
+  int i = tx_next;
+  if (tx_bufs[i]) {
+    // the NIC still owns the oldest descriptor: the ring is full.
+    release(&tulip_lock);
+    kfree(buf);
+    return -1;
+  }
+  tx_next = (i + 1) % NTX;
+
+  tx_bufs[i] = buf;
+  tx_ring[i].buf = (uint64)buf;
+  tx_ring[i].control = len | TDES1_FS | TDES1_LS | TDES1_IC |
+                       (i == NTX - 1 ? TDES1_TER : 0);
+  // OWN goes last: from then on the NIC may read the descriptor and buf.
+  __sync_synchronize();
+  tx_ring[i].status = TDES0_OWN;
+  __sync_synchronize();
+  csr_write(CSR_TX_POLL, 1);
+
+  release(&tulip_lock);
+  return 0;
 }
