@@ -16,8 +16,10 @@
 // The CSRs used here (Section 3.2.2). Each is 32 bits wide, and they
 // are 8 bytes apart.
 #define CSR_TX_POLL 1 // write: look for frames to transmit
+#define CSR_RX_POLL 2 // write: look for free receive descriptors
 #define CSR_RX_LIST 3 // address of the receive ring
 #define CSR_TX_LIST 4 // address of the transmit ring
+#define CSR_STATUS  5 // interrupt causes; write 1 to clear
 #define CSR_OPMODE  6 // start and stop the device
 #define CSR_INTR    7 // interrupt enable
 
@@ -54,12 +56,17 @@ struct rx_desc {
 };
 
 #define RDES0_OWN (1U << 31) // set: the NIC owns the descriptor
+#define RDES0_FS  (1 << 9)   // buffer holds the start of the frame
+#define RDES0_LS  (1 << 8)   // buffer holds the end of the frame
+#define RDES0_ES  (1 << 15)  // the frame has an error
+#define RDES0_FL(status) (((status) >> 16) & 0x3fff) // length with CRC
 #define RDES1_RER (1 << 25)  // last descriptor of the ring
 
 #define NTX 16
 #define NRX 16
 #define RX_BUF_SIZE 1020 // must be a multiple of 4
 #define FRAME_MAX   1514 // Ethernet header and 1500 bytes, without CRC
+#define CRC_LEN     4
 
 static volatile uint64 *regs; // CSR0
 
@@ -79,6 +86,9 @@ static volatile struct rx_desc rx_ring[NRX] __attribute__((aligned(16)));
 static char *tx_bufs[NTX];
 static int tx_next; // next descriptor to fill
 
+static char *rx_bufs[NRX]; // rx_bufs[i] is the buffer of rx_ring[i]
+static int rx_next;        // next descriptor the NIC will hand back
+
 static void
 csr_write(int n, uint32 val)
 {
@@ -89,6 +99,7 @@ csr_write(int n, uint32 val)
 static void
 rx_give(int i, char *buf)
 {
+  rx_bufs[i] = buf;
   rx_ring[i].buf = (uint64)buf;
   rx_ring[i].control = RX_BUF_SIZE | (i == NRX - 1 ? RDES1_RER : 0);
   // the NIC may use the descriptor as soon as it sees OWN.
@@ -181,4 +192,54 @@ tulip_xmit(char *buf, int len)
 
   release(&tulip_lock);
   return 0;
+}
+
+//
+// called by devintr() when the NIC has sent or received frames.
+//
+void
+tulip_intr(void)
+{
+  acquire(&tulip_lock);
+
+  // acknowledge before looking at the rings, so that a frame that arrives
+  // after the scan below raises a new interrupt. clear every cause, not
+  // just those a read of CSR5 returns: a cause that appeared between the
+  // read and the write would stay set and hold the interrupt line high,
+  // and the PLIC would not see another interrupt.
+  csr_write(CSR_STATUS, INTR_ALL);
+
+  tx_reclaim();
+
+  // one interrupt may stand for several frames.
+  while ((rx_ring[rx_next].status & RDES0_OWN) == 0) {
+    int i = rx_next;
+    uint32 status = rx_ring[i].status;
+    char *buf = rx_bufs[i];
+    char *fresh = 0;
+
+    // read OWN before the frame the NIC wrote.
+    __sync_synchronize();
+
+    // accept only frames that fit in one buffer and have no error.
+    if ((status & (RDES0_FS | RDES0_LS | RDES0_ES)) == (RDES0_FS | RDES0_LS))
+      fresh = kalloc();
+
+    // when dropping the frame, or out of memory, reuse the old buffer:
+    // the ring must not lose a descriptor.
+    rx_give(i, fresh ? fresh : buf);
+    rx_next = (i + 1) % NRX;
+
+    if (fresh) {
+      release(&tulip_lock);
+      net_rx(buf, RDES0_FL(status) - CRC_LEN); // frees buf
+      acquire(&tulip_lock);
+    }
+  }
+
+  // the NIC suspends reception when it runs out of descriptors.
+  __sync_synchronize();
+  csr_write(CSR_RX_POLL, 1);
+
+  release(&tulip_lock);
 }
