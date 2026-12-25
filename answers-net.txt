@@ -38,8 +38,9 @@ is writing CSR2 at the end necessary?
 
    OWN = 1: the descriptor and its buffer belong to the NIC, which may
    write a frame there. The driver must not touch them. OWN = 0: the NIC
-   has finished; RDES0 holds the length and status, and the driver may
-   read the buffer. The NIC clears OWN, the driver sets it.
+   is done with the buffer; RDES0 holds the status, with the length in the
+   last descriptor of a frame, and the driver may read the buffer. The NIC
+   clears OWN, the driver sets it.
 
    If descriptors are not given back, the NIC uses up the ring after 16
    frames (NRX). The next descriptor then has OWN = 0, so the NIC sets
