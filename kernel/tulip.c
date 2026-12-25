@@ -28,6 +28,7 @@
 #define OPMODE_ST  (1 << 13) // start transmit
 #define OPMODE_MBO (1 << 25) // must be one
 
+// Interrupt causes: CSR7 enables them, CSR5 reports them.
 #define INTR_TI  (1 << 0)  // a frame was transmitted
 #define INTR_RI  (1 << 6)  // a frame was received
 #define INTR_NIS (1 << 16) // summary bit: enables TI and RI
@@ -87,7 +88,13 @@ static char *tx_bufs[NTX];
 static int tx_next; // next descriptor to fill
 
 static char *rx_bufs[NRX]; // rx_bufs[i] is the buffer of rx_ring[i]
-static int rx_next;        // next descriptor the NIC will hand back
+static int rx_next;        // next descriptor to look at for a frame
+
+static uint32
+csr_read(int n)
+{
+  return *(volatile uint32 *)&regs[n];
+}
 
 static void
 csr_write(int n, uint32 val)
@@ -162,7 +169,8 @@ tulip_init(volatile uint64 *csrs)
 int
 tulip_xmit(char *buf, int len)
 {
-  // a longer frame is illegal, and len would overflow its field in TDES1.
+  // Ethernet allows no longer frame. send() can ask for up to a page,
+  // which would not even fit the 11-bit length field in TDES1.
   if (len <= 0 || len > FRAME_MAX) {
     kfree(buf);
     return -1;
@@ -203,11 +211,11 @@ tulip_intr(void)
   acquire(&tulip_lock);
 
   // acknowledge before looking at the rings, so that a frame that arrives
-  // after the scan below raises a new interrupt. clear every cause, not
-  // just those a read of CSR5 returns: a cause that appeared between the
-  // read and the write would stay set and hold the interrupt line high,
-  // and the PLIC would not see another interrupt.
-  csr_write(CSR_STATUS, INTR_ALL);
+  // after the scan below raises a new interrupt. always clear the enabled
+  // causes, even if the read did not return them: one that appeared between
+  // the read and the write would stay set and hold the interrupt line high,
+  // and qemu's PLIC reports an interrupt only when the line rises.
+  csr_write(CSR_STATUS, csr_read(CSR_STATUS) | INTR_ALL);
 
   tx_reclaim();
 
@@ -232,7 +240,7 @@ tulip_intr(void)
 
     if (fresh) {
       release(&tulip_lock);
-      net_rx(buf, RDES0_FL(status) - CRC_LEN); // frees buf
+      net_rx(buf, RDES0_FL(status) - CRC_LEN); // takes over buf
       acquire(&tulip_lock);
     }
   }
