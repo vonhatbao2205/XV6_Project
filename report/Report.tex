@@ -222,7 +222,7 @@ Mỗi vòng có 16 descriptor (\cc{NTX}, \cc{NRX}); đề cho phép từ 4, còn
     \node[lab] at (2.6,-1.5) {1 $\rightarrow$ 0: NIC, khi khung đã nằm trong buffer\\0 $\rightarrow$ 1: driver, \cc{rx\_give()} trong \cc{tulip\_intr()}};
   \end{scope}
 \end{tikzpicture}
-\caption{Hai vòng ở một thời điểm ví dụ. Ô cam thuộc NIC (OWN = 1), ô xanh thuộc driver (OWN = 0). \cc{tx\_next} là descriptor sẽ dùng cho gói gửi kế tiếp, \cc{rx\_next} là descriptor NIC sẽ trả kế tiếp; cả hai tăng theo modulo 16.}\label{fig:rings}
+\caption{Hai vòng ở một thời điểm ví dụ. Ô cam thuộc NIC (OWN = 1), ô xanh thuộc driver (OWN = 0). \cc{tx\_next} là descriptor sẽ dùng cho gói gửi kế tiếp, \cc{rx\_next} là descriptor driver sẽ xem kế tiếp khi quét; cả hai tăng theo modulo 16.}\label{fig:rings}
 \end{figure}
 
 \subsection{Task 1: Khởi tạo Tulip}\label{sec:task1}
@@ -615,7 +615,7 @@ Báo cáo & 1.0 & Xuất sắc & Có phân công, mã minh họa, kết quả ha
   \item \emph{Digital Semiconductor 21143 PCI/CardBus 10/100-Mb/s Ethernet LAN Controller Hardware Reference Manual}: mục 3.2.2 (CSR) và 4.2 (descriptor).
   \item Mã nguồn xv6-labs-2026, nhánh \cc{net}: \cc{kernel/\{tulip,net,pci,trap,plic\}.c}, \cc{kernel/net.h}, \cc{user/nettest.c}, \cc{nettest.py}.
   \item Mã nguồn QEMU 11.1.2: \cc{hw/net/tulip.c}, \cc{hw/intc/sifive\_plic.c}, \cc{hw/pci/pci.c}. \url{https://gitlab.com/qemu-project/qemu}
-  \item Công cụ AI. Claude Code (Anthropic) viết mã của Part 1 (\cc{kernel/tulip.c}, các thay đổi trong \cc{trap.c}, \cc{defs.h}, \cc{sys\_send()}), chương trình thử tải, câu trả lời Q1 và Q2, và nội dung báo cáo cho phần chung và Part 1; công cụ này cũng dựng khung cho Part 2 và tạo ảnh minh chứng từ output thật. Codex (OpenAI) rà soát mã Part 1 theo đề, manual và mã QEMU, tự chạy test trên bản sao và không sửa mã; góp ý của Codex dẫn đến việc xóa thêm các bit khác của CSR5, thay fence thường bằng \cc{io\_fence()}, sửa vài chú thích và bổ sung mục hạn chế. Ở Part 2, Codex (OpenAI) viết mã nhận UDP trong \cc{kernel/net.c}, trả lời Q3, soạn phần báo cáo tương ứng và viết chương trình kiểm tra bổ sung. Codex chạy bộ chấm gốc trên WSL, trích log thực tế, biên dịch báo cáo và đóng gói mã nguồn. Nhóm chịu trách nhiệm về toàn bộ nội dung bài nộp.
+  \item Công cụ AI. Claude Code (Anthropic) và Codex (OpenAI) được sử dụng trong quá trình làm bài: giải thích khái niệm và mã nguồn xv6; viết và rà soát mã nguồn (Claude Code viết Part 1, Codex viết Part 2); xây dựng chương trình kiểm thử bổ sung, thiết lập môi trường và chạy kiểm thử; soạn câu trả lời Q1 đến Q3, chuẩn bị minh chứng và viết báo cáo. Nhóm chịu trách nhiệm về toàn bộ nội dung bài nộp.
 \end{enumerate}
 
 \end{document}
