@@ -1,0 +1,65 @@
+CS333 Lab 5: Networking
+Function and variable names refer to kernel/tulip.c on this branch.
+"Manual" is the 21143 hardware reference manual.
+
+Question 1. Why must tulip_xmit() not block until transmission finishes,
+and why can a transmit buffer not be freed as soon as it returns? When
+does the driver free each buffer?
+
+   Not blocking. The NIC sends the frame on its own, long after the CPU
+   has filled in the descriptor. Waiting would waste that time, and it
+   would do so while holding tulip_lock, so no other process could send
+   and the interrupt handler could not run its scan. tulip_xmit() is also
+   called from the interrupt handler itself (tulip_intr -> net_rx ->
+   arp_rx -> tulip_xmit), where there is no process to put to sleep. If
+   the ring is full, tulip_xmit() returns -1.
+
+   Not freeing. The descriptor holds only the address of the buffer. The
+   NIC reads the bytes by DMA at some point after OWN is set. If the
+   buffer went back to kalloc() before that, its page could be reused and
+   the NIC would send somebody else's data. The buffer belongs to the NIC
+   until the NIC clears OWN.
+
+   When each buffer is freed. tx_bufs[i] remembers the buffer of
+   descriptor i. tx_reclaim() frees tx_bufs[i] if it is set and
+   tx_ring[i] has OWN = 0, and then clears tx_bufs[i], so a buffer is
+   freed once. It runs in two places, both under tulip_lock:
+     - at the start of tulip_intr(). Every descriptor sets IC (interrupt
+       on completion), so the NIC interrupts when a frame has been sent.
+       This is the usual case, and it means the last buffer is freed even
+       if nothing is sent afterwards.
+     - in tulip_xmit(), before it takes the next descriptor.
+   If tulip_xmit() fails (bad length or full ring), the NIC never saw the
+   buffer, and tulip_xmit() frees it before returning -1.
+
+Question 2. What does OWN mean for a receive descriptor? What happens to
+arriving packets if the handler forgets to give descriptors back, and why
+is writing CSR2 at the end necessary?
+
+   OWN = 1: the descriptor and its buffer belong to the NIC, which may
+   write a frame there. The driver must not touch them. OWN = 0: the NIC
+   has finished; RDES0 holds the length and status, and the driver may
+   read the buffer. The NIC clears OWN, the driver sets it.
+
+   If descriptors are not given back, the NIC uses up the ring after 16
+   frames (NRX). The next descriptor then has OWN = 0, so the NIC sets
+   "receive buffer unavailable" (CSR5 bit 7), suspends reception and
+   discards the frames that arrive (manual, Section 4.3.6.3). xv6 hears
+   nothing more from the network, though it can still send. In this
+   driver the scan loop would also never end, since it stops only at a
+   descriptor with OWN = 1. For this reason tulip_intr() gives the
+   descriptor back on every path: with a new buffer normally, or with the
+   old one if the frame is dropped or kalloc() fails.
+
+   CSR2. A suspended NIC does not watch memory, so it does not notice
+   that OWN has been set again. Writing any value to CSR2 makes it look
+   at the current descriptor again and resume. Without the write it stays
+   suspended until another frame arrives (manual, Table 3-37, RU). The
+   write comes last because by then the free descriptors are in place; if
+   the NIC was not suspended, it has no effect.
+
+Question 3. Why does each port have a limit on its queue (16 packets),
+and what could happen to the kernel without it? Why must a full queue on
+one port not affect delivery to other ports?
+
+   TODO (Part Two)
