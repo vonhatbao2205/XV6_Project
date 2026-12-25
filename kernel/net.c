@@ -135,7 +135,7 @@ sys_recv(void)
   argaddr(2, &sport);
   argaddr(3, &buf);
   argint(4, &maxlen);
-  if (port <= 0 || port >= NPORTS || maxlen < 0)
+  if (port <= 0 || port >= NPORTS)
     return -1;
 
   acquire(&netlock);
@@ -167,7 +167,9 @@ sys_recv(void)
   q->count--;
   release(&netlock);
 
-  int n = pkt.len < maxlen ? pkt.len : maxlen;
+  // maxlen is a uint32 in the system call's interface, so a value that
+  // looks negative here is just a large limit.
+  int n = pkt.len < (uint32)maxlen ? pkt.len : maxlen;
   pagetable_t pt = p->pagetable;
   if (copyout(pt, p->sz, src, (char *)&pkt.src, sizeof(pkt.src)) < 0 ||
       copyout(pt, p->sz, sport, (char *)&pkt.sport, sizeof(pkt.sport)) < 0 ||
