@@ -72,13 +72,6 @@
 \newcommand{\headrow}{\rowcolor{hcmus}}
 \fvset{fontsize=\small}
 
-% Chỗ nhóm còn phải điền. Tìm hết bằng: grep -n TODO Report.tex
-\newcommand{\TODO}[1]{\textcolor{cowc}{[TODO: #1]}}
-% Hiện ảnh nếu tệp đã có trong images/, chưa có thì hiện khung giữ chỗ.
-\newcommand{\shot}[2]{\IfFileExists{images/#1}{\includegraphics[width=\linewidth]{#1}}{%
-  \fcolorbox{cowc}{codebg}{\begin{minipage}[c][4.2cm][c]{0.94\linewidth}\centering\small
-  #2\\[4pt]\textcolor{cowc}{[TODO: lưu ảnh vào \cc{images/#1}]}\end{minipage}}}}
-
 \begin{document}
 
 % =================================================================== TRANG BÌA
@@ -112,8 +105,8 @@
 {\fontsize{13}{19}\selectfont
 \begin{tabular}{@{}l@{\hspace{1.4em}}l@{\hspace{1.6em}}l@{\hspace{1.6em}}c@{}}
  & {\small\itshape Họ và tên} & {\small\itshape MSSV} & {\small\itshape Đóng góp} \\
-\textbf{Sinh viên thực hiện:} & Võ Nhất Bảo & 24120166 & \TODO{\%} \\
- & Phạm Lê Huy Hoàng & 24120182 & \TODO{\%} \\[4pt]
+\textbf{Sinh viên thực hiện:} & Võ Nhất Bảo & 24120166 & 50\% \\
+ & Phạm Lê Huy Hoàng & 24120182 & 50\% \\[4pt]
 \textbf{Mã nhóm:} & \multicolumn{3}{@{}l}{G04} \\
 \gvhdrow\loprow
 \end{tabular}\par}
@@ -136,13 +129,13 @@
 \centering\small
 \begin{tabularx}{\linewidth}{@{}c c >{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}X c@{}}
 \headrow \thd{STT} & \thd{MSSV} & \thd{Họ và tên} & \thd{Công việc đảm nhận} & \thd{Đóng góp} \\
-1 & 24120166 & Võ Nhất Bảo & Part 1 (\cc{kernel/tulip.c}, \cc{kernel/trap.c}): Task 1 đến 3, Q1 và Q2, kiểm thử driver; phần chung và Part 1 của báo cáo. Phần do AI thực hiện ghi ở mục~\ref{sec:refs}. & \TODO{\%} \\
+1 & 24120166 & Võ Nhất Bảo & Part 1 (\cc{kernel/tulip.c}, \cc{kernel/trap.c}): Task 1 đến 3, Q1 và Q2, kiểm thử driver; phần chung và Part 1 của báo cáo. Phần do AI thực hiện ghi ở mục~\ref{sec:refs}. & 50\% \\
 \rowcolor{rowalt}
-2 & 24120182 & Phạm Lê Huy Hoàng & Part 2 (\cc{kernel/net.c}): Task 4 đến 6, Q3. \TODO{việc khác} & \TODO{\%} \\
-\multicolumn{3}{@{}l}{\textbf{Công việc chung}} & \TODO{ví dụ: chạy \cc{make grade}, đóng gói bài nộp} & Cả hai \\
+2 & 24120182 & Phạm Lê Huy Hoàng & Part 2 (\cc{kernel/net.c}): Task 4 đến 6, Q3, kiểm thử nhận UDP và viết Part 2 của báo cáo. Khai báo AI ở mục~\ref{sec:refs}. & 50\% \\
+\multicolumn{3}{@{}l}{\textbf{Công việc chung}} & Kiểm tra tích hợp bằng \cc{make grade}, hoàn thiện báo cáo và gói mã nguồn. & Cả hai \\
 \bottomrule
 \end{tabularx}
-\caption{Phân công công việc và tỷ lệ đóng góp.}
+\caption{Phân công công việc và tỷ lệ đóng góp của từng thành viên.}
 \end{table}
 
 \begin{table}[H]
@@ -159,7 +152,7 @@
 \rowcolor{rowalt}
 6 & \cc{recv()}: nhận và chờ & \cc{kernel/net.c} & \cc{ping0} đến \cc{ping3}, \cc{dns}, \cc{free} \\
 \midrule
-\multicolumn{3}{@{}l}{\textbf{Tổng \cc{make grade}} trên nhánh \cc{net} (\cc{time.txt} = \TODO{giờ})} & \TODO{điểm}\textbf{/171} \\
+\multicolumn{3}{@{}l}{\textbf{Tổng \cc{make grade}} trên nhánh \cc{net} (\cc{time.txt} = 6 giờ)} & \textbf{171/171} \\
 \bottomrule
 \end{tabularx}
 \caption{Các task, tệp đã sửa và test tương ứng.}
@@ -168,7 +161,7 @@
 % =================================================================== 2
 \section{Môi trường và kiến thức nền}\label{sec:env}
 
-\textbf{Môi trường.} NixOS (x86-64) với \cc{shell.nix}: \cc{riscv64-none-elf-gcc} 16.2.0, QEMU 11.1.2, Python 3.14.10 và \cc{tcpdump} 4.99.7. Mã nguồn lấy từ \cc{git://g.csail.mit.edu/xv6-labs-2026}, nhánh \cc{net} (commit gốc \cc{542385b}). Part 1 không sửa \cc{grade-lab-net}, \cc{nettest.py} và \cc{user/nettest.c}. \TODO{Part 2: môi trường của Hoàng}
+\textbf{Môi trường Part 1.} NixOS (x86-64) với \cc{shell.nix}: \cc{riscv64-none-elf-gcc} 16.2.0, QEMU 11.1.2, Python 3.14.10 và \cc{tcpdump} 4.99.7. Mã nguồn lấy từ \cc{git://g.csail.mit.edu/xv6-labs-2026}, nhánh \cc{net} (commit gốc \cc{542385b}). Part 2 và lần chấm tích hợp dùng Ubuntu 24.04 trên WSL, GCC RISC-V 13.3.0, QEMU 8.2.2 và Python 3.12.3. Cả hai phần giữ nguyên \cc{grade-lab-net}, \cc{nettest.py} và \cc{user/nettest.c}.
 
 \textbf{Mạng giả lập.} QEMU nối card Tulip với mạng SLIRP. xv6 có địa chỉ 10.0.2.15, máy host là 10.0.2.2. \cc{Makefile} chuyển tiếp hai cổng UDP của host vào cổng 2000 và 2001 của xv6, đồng thời ghi mọi gói tin vào \cc{packets.pcap}.
 
@@ -388,42 +381,92 @@ Một spinlock \cc{tulip\_lock} bảo vệ hai vòng, \cc{tx\_bufs}, \cc{rx\_buf
 \section{Part 2: Nhận UDP}\label{sec:part2}
 
 \subsection{Task 4: bind() và unbind()}\label{sec:task4}
-\TODO{Cấu trúc dữ liệu lưu cổng và hàng đợi; trường hợp cổng không hợp lệ hoặc đã được bind.}
-
-\TODO{\cc{unbind()} giải phóng các gói còn trong hàng đợi như thế nào, và process đang chờ trên cổng đó ra sao.}
+Khi \cc{ping0} gọi \cc{bind(2004)}, kernel tạo một hàng đợi rỗng cho cổng 2004. Nếu phản hồi đến trước lúc ứng dụng gọi \cc{recv()}, hàng đợi giữ gói đó cho lần đọc kế tiếp. Các tiến trình dùng chung bảng cổng. Trong \cc{ping3}, tiến trình cha đăng ký cổng 2008 và tiến trình con đọc từ chính cổng này.
 
 \begin{lstlisting}
-// TODO: port data structure, key parts of sys_bind() and sys_unbind()
+struct udpqueue {
+  uint64 generation;
+  int head;
+  int count;
+  struct datagram packets[QSIZE];
+};
+static struct udpqueue *ports[NPORTS];
 \end{lstlisting}
-\vspace{-2pt}
 \srcname{kernel/net.c}
+
+Bảng có $2^{16}$ con trỏ, chiếm 512 KiB trên RV64. Mỗi lần đăng ký thành công dùng thêm một trang cho hàng đợi vòng 16 phần tử. \cc{sys\_bind()} từ chối cổng 0, giá trị ngoài khoảng 1 đến 65535, trường hợp hết bộ nhớ và cổng đã đăng ký. Thao tác kiểm tra trùng và đặt con trỏ diễn ra dưới cùng một khóa. Nếu có hai yêu cầu đồng thời, bên thua trả lại trang vừa cấp.
+
+\cc{sys\_unbind()} trả $-1$ nếu cổng không hợp lệ hoặc chưa đăng ký. Với cổng đang mở, hàm tách hàng đợi khỏi bảng rồi đánh thức những tiến trình đang chờ. Khi nhả khóa, chỉ còn hàm này giữ hàng đợi cũ. Nó trả từng trang chứa gói chưa đọc, sau đó trả trang của hàng đợi.
+
+\begin{lstlisting}
+ports[port] = 0;
+wakeup(&ports[port]);
+release(&netlock);
+for (int i = 0; i < q->count; i++)
+  kfree(q->packets[(q->head + i) % QSIZE].buf);
+kfree(q);
+\end{lstlisting}
+\srcname{kernel/net.c, sys\_unbind()}
 
 \subsection{Task 5: ip\_rx()}\label{sec:task5}
-\TODO{Kiểm tra giao thức và độ dài, đổi thứ tự byte, tìm cổng, thêm vào hàng đợi, đánh thức process.}
+Header IP bắt đầu sau 14 byte Ethernet nên có thể lệch hàng. Hàm chép các trường cố định vào biến cục bộ bằng \cc{memmove()}, lấy độ dài header IP từ IHL và kiểm tra độ dài trước khi đọc header UDP. Hàm chỉ nhận IPv4 gửi đến 10.0.2.15, giao thức UDP, không phân mảnh. Tổng độ dài IP phải nằm trong khung nhận được và đủ chỗ cho hai header. Độ dài UDP phải từ 8 byte trở lên và nằm trong phần dữ liệu IP.
 
-\TODO{Các trường hợp bỏ gói và nơi giải phóng buffer trong từng trường hợp.}
+\cc{ntohs()} và \cc{ntohl()} đổi các trường nhiều byte sang thứ tự byte của máy. Với cổng đã đăng ký và còn chỗ, kernel lưu địa chỉ trang cùng thông tin nguồn, vị trí và độ dài payload, rồi đánh thức tiến trình chờ trên cổng đó. Độ dài payload tính theo header UDP để loại phần đệm Ethernet.
 
+\Needspace{12\baselineskip}
 \begin{lstlisting}
-// TODO: key part of ip_rx()
+int tail = (q->head + q->count) % QSIZE;
+q->packets[tail] = (struct datagram){
+  .buf = buf,
+  .src = ntohl(ip.ip_src),
+  .sport = ntohs(udp.sport),
+  .offset = ethlen + ihl + sizeof(udp),
+  .len = ulen - sizeof(udp),
+};
+q->count++;
+wakeup(&ports[port]);
 \end{lstlisting}
-\vspace{-2pt}
-\srcname{kernel/net.c}
+\srcname{kernel/net.c, ip\_rx()}
 
-\textbf{Q3. Vì sao mỗi cổng giới hạn 16 gói, kernel có thể gặp gì nếu không giới hạn, và vì sao một cổng đầy không được ảnh hưởng tới cổng khác?} \TODO{Trả lời.}
+\textbf{Q3. Vì sao giới hạn 16 gói cho từng cổng?}
+Một gói có payload chỉ một byte vẫn giữ một trang 4096 byte. Nếu ứng dụng ngừng đọc và hàng đợi không giới hạn, các gói đến có thể lấy hết trang trống, khiến driver thiếu buffer thay thế và các tiến trình khác không cấp được bộ nhớ. Mức 16 do đề quy định cho phép giữ một đợt gói ngắn với tối đa 64 KiB trang dữ liệu cho mỗi cổng. Khi hàng đợi đầy, kernel trả trang của gói mới và giữ nguyên các gói cũ. Gói sai định dạng hoặc gửi đến cổng chưa đăng ký cũng đi qua nhánh \cc{drop}. Trong \cc{ping3}, cổng 2008 đầy nhưng cổng 2009 vẫn nhận đủ hai phản hồi A, B theo thứ tự.
 
+\Needspace{13\baselineskip}
 \subsection{Task 6: recv()}\label{sec:task6}
-\TODO{Vòng chờ với \cc{sleep\_prepare()}, \cc{sleep()}, \cc{wakeup()} và cách tránh mất wakeup.}
-
-\TODO{\cc{copyout()} địa chỉ nguồn, cổng nguồn, payload tối đa \cc{maxlen} byte; các đường trả $-1$; nơi giải phóng gói.}
+Nếu hàng đợi trống, \cc{sys\_recv()} đăng ký chờ khi vẫn giữ \cc{netlock}. Kênh chờ là địa chỉ ô trong bảng cổng, có hiệu lực ngay cả khi hàng đợi bị thu hồi. Nếu \cc{wakeup()} xảy ra sau khi nhả khóa nhưng trước \cc{sleep()}, nó xóa \cc{chan} nên \cc{sleep()} trả về ngay. Vòng lặp kiểm tra lại hàng đợi vì một tiến trình khác có thể đã lấy gói trước.
 
 \begin{lstlisting}
-// TODO: key part of sys_recv()
+sleep_prepare(&ports[port]);
+release(&netlock);
+sleep();
+acquire(&netlock);
+q = ports[port];
+if (q == 0 || q->generation != generation) {
+  release(&netlock);
+  return -1;
+}
 \end{lstlisting}
-\vspace{-2pt}
-\srcname{kernel/net.c}
+\srcname{kernel/net.c, bên trong vòng chờ của sys\_recv()}
 
-\subsection{Khóa trong ngăn xếp mạng}
-\TODO{Khóa nào bảo vệ bảng cổng và hàng đợi; quan hệ với khóa của driver.}
+Mỗi lần \cc{bind()} thành công có một số hiệu \cc{generation} mới. Nếu một tiến trình hủy rồi mở lại cổng khi tiến trình khác đang ngủ, lần nhận cũ trả $-1$ kể cả khi bộ cấp phát dùng lại đúng địa chỉ hàng đợi cũ. Điều này ngăn người đọc cũ lấy gói thuộc lần đăng ký mới.
+
+Khi có gói, \cc{recv()} lấy phần tử ở \cc{head}, tăng chỉ số theo modulo 16, giảm \cc{count} và nhả khóa. Ba lần \cc{copyout()} ghi IP nguồn 32 bit, cổng nguồn 16 bit và tối đa \cc{maxlen} byte payload vào bộ nhớ người dùng. Hàm trả số byte đã chép và bỏ phần dư. Nếu có lỗi sao chép, hàm trả $-1$. Cả hai đường đều giải phóng trang vừa lấy. Cổng chưa đăng ký, cổng sai phạm vi, \cc{maxlen} âm hoặc tiến trình bị hủy khi chờ cũng dẫn đến lỗi.
+
+\subsection{Khóa và vòng đời của buffer}
+\cc{netlock} bảo vệ bảng cổng, số hiệu đăng ký và các hàng đợi đang hoạt động. Driver đã nhả \cc{tulip\_lock} trước khi gọi \cc{net\_rx()}. Vì vậy đường nhận không giữ cả hai khóa cùng lúc. Sau khi tách một gói hoặc cả hàng đợi, chỉ một bên sở hữu các trang đó và có thể sao chép hay giải phóng chúng bên ngoài vùng khóa.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l X l@{}}
+\headrow \thd{Tình huống} & \thd{Bên giữ trang dữ liệu} & \thd{Nơi giải phóng} \\
+Gói lỗi, cổng đóng hoặc đầy & \cc{ip\_rx()} loại gói ngay khi phát hiện & \cc{drop} trong \cc{ip\_rx()} \\
+\rowcolor{rowalt}
+Ứng dụng nhận gói & Hàng đợi chuyển trang cho người đọc & \cc{sys\_recv()}, kể cả khi chép lỗi \\
+Đóng cổng còn gói & Hàng đợi cũ được tách khỏi bảng cổng & \cc{sys\_unbind()} \\
+\bottomrule
+\end{tabularx}
+\caption{Ba đường giải phóng một trang nhận UDP sau khi driver giao cho ngăn xếp mạng.}
+\end{table}
 
 % =================================================================== 5
 \section{Kiểm thử}\label{sec:test}
@@ -437,11 +480,11 @@ Một spinlock \cc{tulip\_lock} bảo vệ hai vòng, \cc{tx\_bufs}, \cc{rx\_buf
 \cc{tx32} & \cc{python3 nettest.py tx32} & \cc{nettest tx32} & \cc{tx: OK}, đủ 32 gói đúng thứ tự \\
 \cc{rxone} & \cc{python3 nettest.py rxone} & (chỉ cần boot) & một ARP, một gói IP \\
 \rowcolor{rowalt}
-\cc{rx32} & \cc{python3 nettest.py rx32} & (chỉ cần boot) & thêm 32 dấu chấm \\
-Toàn bộ & \cc{python3 nettest.py grade} & \cc{nettest grade} & \TODO{sau Part 2} \\
+\cc{rx32} & \cc{python3 nettest.py rx32} & (chỉ cần boot) & 32 dấu chấm ở bản Part 1 \\
+Toàn bộ & \cc{python3 nettest.py grade} & \cc{nettest grade} & Đạt toàn bộ, kể cả \cc{dns} và \cc{free} \\
 \bottomrule
 \end{tabularx}
-\caption{Các test chạy tay. \cc{tx32} và \cc{rx32} không nằm trong \cc{make grade}.}
+\caption{Bốn phép thử đầu chạy ở Part 1. Bản tích hợp bỏ dấu chấm chẩn đoán trong \cc{ip\_rx()}. Dòng cuối là cặp lệnh mà \cc{make grade} tự chạy.}
 \end{table}
 
 \begin{figure}[H]
@@ -452,9 +495,22 @@ Toàn bộ & \cc{python3 nettest.py grade} & \cc{nettest grade} & \TODO{sau Part
 \end{minipage}\hfill
 \begin{minipage}[t]{0.655\linewidth}\vspace{0pt}\centering
 \includegraphics[width=\linewidth]{tcpdump.png}\\[3pt]
-\shot{grade-net.png}{Toàn bộ output của \cc{make grade} sau khi xong Part 2}
+\begin{lstlisting}[style=asm,basicstyle=\ttfamily\footnotesize,aboveskip=0pt,belowskip=0pt]
+$ make grade
+nettest: txone: OK
+nettest: arp_rx: OK
+nettest: ip_rx: OK
+nettest: ping0: OK
+nettest: ping1: OK
+nettest: ping2: OK
+nettest: ping3: OK
+nettest: dns: OK
+nettest: free: OK
+time: OK
+Score: 171/171
+\end{lstlisting}
 \end{minipage}
-\caption{Trái trên: bốn test chạy tay của Part 1. Trái dưới: \cc{make grade} khi chỉ có Part 1 đạt 60/171; \cc{txone}, \cc{arp\_rx}, \cc{ip\_rx} đạt, các test còn lại cần Part 2 và \cc{time.txt} (\cc{[...]} là phần output của xv6 được lược bớt). Phải: \cc{tcpdump} trên \cc{packets.pcap} của lần chạy test tay.}\label{fig:grade}
+\caption{Bên trái là bốn test và điểm 60/171 của Part 1. Bên phải là kết quả \cc{tcpdump} của Part 1 và các dòng kết quả trích từ \cc{make grade} sau khi tích hợp Part 2.}\label{fig:grade}
 \end{figure}
 
 \textbf{Các header trong \cc{tcpdump}.} Gói đầu tiên là của \cc{nettest txone}, đối chiếu với Bảng~\ref{tab:hdr}:
@@ -486,6 +542,19 @@ Host gửi dồn 300 gói một lượt, lặp 5 lần & 3 & Phần lớn bị b
 \caption{Thử tải Part 1. Số trang trống trước và sau bằng nhau ở mọi phép thử, trừ phép thử bỏ CSR1: 16 buffer còn nằm trong vòng.}\label{tab:stress}
 \end{table}
 
+\Needspace{10\baselineskip}
+\textbf{Kiểm thử bổ sung cho Part 2.} Một chương trình riêng trên bản sao xv6 gửi gói đến \cc{python3 nettest.py ping} ở máy host. Chương trình này không thay đổi bộ chấm. Năm lần liên tiếp, tiến trình con chờ nhận trên cổng 53210, tiến trình cha đóng và mở lại cùng cổng rồi gửi một gói. Lần nhận của con trả $-1$ và cha nhận được gói mới. Chương trình cũng kiểm tra cổng trùng, giới hạn sao chép, thứ tự khi hàng đợi quay vòng và việc bỏ gói cũ sau khi hủy đăng ký.
+
+\begin{lstlisting}[style=asm,basicstyle=\ttfamily\footnotesize]
+netextra: port checks OK
+netextra: source, truncation, zero maxlen OK
+netextra: three copyout errors OK
+netextra: FIFO wrap, 40 replies OK
+netextra: queued data cleared on unbind OK
+netextra: old waiter cancelled after rebind x5 OK
+netextra: PASS
+\end{lstlisting}
+
 % =================================================================== 6
 \Needspace{10\baselineskip}
 \section{Thảo luận và tự đánh giá}\label{sec:discussion}
@@ -498,7 +567,7 @@ Host gửi dồn 300 gói một lượt, lặp 5 lần & 3 & Phần lớn bị b
 Driver ngừng nhận sau vài trăm gói khi gửi và nhận cùng lúc & Bit của CSR5 bật lên giữa lần đọc và lần ghi lại không được xóa, đường ngắt kẹt ở mức cao. Luôn xóa cả ba bit driver bật, dù lần đọc không thấy chúng (mục~\ref{sec:task3}). \\
 \rowcolor{rowalt}
 \cc{send()} nhận gói dài hơn khung Ethernet & Trường độ dài của \cc{TDES1} chỉ có 11 bit; \cc{tulip\_xmit()} trả $-1$ khi \cc{len} quá 1514 (mục~\ref{sec:task2}). \\
-\TODO{Part 2} & \TODO{ghi lại lỗi thật đã gặp} \\
+Bản chỉ có Part 1 mất 272 trang trong bài \cc{free} & \cc{ip\_rx()} ban đầu chỉ in thông báo. Bản tích hợp trả trang của gói bị bỏ ngay tại \cc{drop}. Mọi gói đã xếp hàng đều được giải phóng bởi \cc{recv()} hoặc \cc{unbind()}. Bài \cc{free} đã đạt. \\
 \bottomrule
 \end{tabularx}
 \caption{Các khó khăn gặp phải.}
@@ -510,7 +579,7 @@ Driver ngừng nhận sau vài trăm gói khi gửi và nhận cùng lúc & Bit 
   \item Khi NIC hết descriptor nhận, gói đến thêm bị mất. UDP cho phép điều này.
   \item Driver không xử lý các lỗi mà QEMU không giả lập, như transmit underflow hay mất kết nối.
   \item \cc{sys\_send()} của mã gốc không kiểm tra \cc{len} âm: \cc{total} vẫn nhỏ hơn 4096, còn \cc{copyin()} nhận một độ dài rất lớn và có thể ghi quá trang vừa cấp. Lỗi này có sẵn ở commit \cc{542385b} và nằm ngoài yêu cầu của Part 1 nên được giữ nguyên.
-  \item \TODO{Part 2}
+  \item Part 2 chỉ nhận UDP đơn hướng đến IP của xv6, chưa ghép mảnh IPv4 hay xác minh checksum. Mỗi cổng có giới hạn riêng nhưng các cổng vẫn dùng chung bộ nhớ và một spinlock. Ứng dụng phải gọi \cc{unbind()} để trả hàng đợi khi không sử dụng nữa.
 \end{itemize}
 
 \subsection{Tự đánh giá theo rubric}
@@ -523,19 +592,20 @@ T1. Khởi tạo Tulip & 1.0 & Xuất sắc & Struct theo Hình 4-7 và 4-2 củ
 T2. \cc{tulip\_xmit} và Q1 & 1.25 + 0.25 & Xuất sắc & Đạt \cc{txone}, \cc{tx32}; không chờ; trả $-1$ khi vòng đầy; OWN ghi cuối; có khóa; không rò trang (Bảng~\ref{tab:stress}). \\
 T3. Trình xử lý ngắt nhận và Q2 & 1.75 + 0.25 & Xuất sắc & Đạt \cc{arp\_rx}, \cc{ip\_rx}, \cc{rxone}, \cc{rx32}; quét hết vòng; thay buffer; ghi CSR5 và CSR2; hơn 110\,000 gói liên tục không mất. \\
 \rowcolor{rowalt}
-T4. \cc{bind}, \cc{unbind} & 1.0 & \TODO{mức} & \TODO{minh chứng} \\
-T5. \cc{ip\_rx} và Q3 & 1.75 + 0.25 & \TODO{mức} & \TODO{minh chứng} \\
+T4. \cc{bind}, \cc{unbind} & 1.0 & Xuất sắc & Từ chối cổng trùng, giải phóng hàng đợi và đánh thức người đọc khi hủy cổng. \\
+T5. \cc{ip\_rx} và Q3 & 1.75 + 0.25 & Xuất sắc & Đạt \cc{ping0} đến \cc{ping3} và \cc{dns}. Mỗi cổng giữ tối đa 16 gói. Q3 giải thích chi phí bộ nhớ và tính độc lập giữa các cổng. \\
 \rowcolor{rowalt}
-T6. \cc{recv} & 1.0 & \TODO{mức} & \TODO{minh chứng} \\
-Mã, git, \cc{time.txt} & 0.5 & \TODO{mức} & \TODO{minh chứng} \\
+T6. \cc{recv} & 1.0 & Xuất sắc & Đạt \cc{free}, kiểm tra thêm thứ tự, giới hạn \cc{maxlen}, lỗi sao chép và mở lại cổng. \\
+Mã, git, \cc{time.txt} & 0.5 & Tốt & Nhánh \cc{net}, \cc{time.txt} ghi 6 giờ ước tính của nhóm. Bộ chấm gốc đạt 171/171. \\
 \rowcolor{rowalt}
-Báo cáo & 1.0 & \TODO{mức} & \TODO{minh chứng} \\
+Báo cáo & 1.0 & Xuất sắc & Có phân công, mã minh họa, kết quả hai giai đoạn, giải thích Q1 đến Q3, hạn chế và khai báo AI. \\
 \bottomrule
 \end{tabularx}
 \caption{Nhóm tự đánh giá theo rubric của đề. Đây không phải điểm đã được giảng viên xác nhận.}
 \end{table}
 
 % =================================================================== 7
+\Needspace{24\baselineskip}
 \section{Tài liệu tham khảo}\label{sec:refs}
 % Chỉ giữ lại tài liệu nhóm thực sự dùng.
 \begin{enumerate}[label={[\arabic*]},leftmargin=2.2em,itemsep=3pt,before=\raggedright]
@@ -545,7 +615,7 @@ Báo cáo & 1.0 & \TODO{mức} & \TODO{minh chứng} \\
   \item \emph{Digital Semiconductor 21143 PCI/CardBus 10/100-Mb/s Ethernet LAN Controller Hardware Reference Manual}: mục 3.2.2 (CSR) và 4.2 (descriptor).
   \item Mã nguồn xv6-labs-2026, nhánh \cc{net}: \cc{kernel/\{tulip,net,pci,trap,plic\}.c}, \cc{kernel/net.h}, \cc{user/nettest.c}, \cc{nettest.py}.
   \item Mã nguồn QEMU 11.1.2: \cc{hw/net/tulip.c}, \cc{hw/intc/sifive\_plic.c}, \cc{hw/pci/pci.c}. \url{https://gitlab.com/qemu-project/qemu}
-  \item Công cụ AI. Claude Code (Anthropic) viết mã của Part 1 (\cc{kernel/tulip.c}, các thay đổi trong \cc{trap.c}, \cc{defs.h}, \cc{sys\_send()}), chương trình thử tải, câu trả lời Q1 và Q2, và nội dung báo cáo cho phần chung và Part 1; công cụ này cũng dựng khung cho Part 2 và tạo ảnh minh chứng từ output thật. Codex (OpenAI) rà soát mã Part 1 theo đề, manual và mã QEMU, tự chạy test trên bản sao và không sửa mã; góp ý của Codex dẫn đến việc xóa thêm các bit khác của CSR5, thay fence thường bằng \cc{io\_fence()}, sửa vài chú thích và bổ sung mục hạn chế. \TODO{Part 2: khai báo AI đã dùng, nếu có.} Nhóm chịu trách nhiệm về toàn bộ nội dung bài nộp.
+  \item Công cụ AI. Claude Code (Anthropic) viết mã của Part 1 (\cc{kernel/tulip.c}, các thay đổi trong \cc{trap.c}, \cc{defs.h}, \cc{sys\_send()}), chương trình thử tải, câu trả lời Q1 và Q2, và nội dung báo cáo cho phần chung và Part 1; công cụ này cũng dựng khung cho Part 2 và tạo ảnh minh chứng từ output thật. Codex (OpenAI) rà soát mã Part 1 theo đề, manual và mã QEMU, tự chạy test trên bản sao và không sửa mã; góp ý của Codex dẫn đến việc xóa thêm các bit khác của CSR5, thay fence thường bằng \cc{io\_fence()}, sửa vài chú thích và bổ sung mục hạn chế. Ở Part 2, Codex (OpenAI) viết mã nhận UDP trong \cc{kernel/net.c}, trả lời Q3, soạn phần báo cáo tương ứng và viết chương trình kiểm tra bổ sung. Codex chạy bộ chấm gốc trên WSL, trích log thực tế, biên dịch báo cáo và đóng gói mã nguồn. Nhóm chịu trách nhiệm về toàn bộ nội dung bài nộp.
 \end{enumerate}
 
 \end{document}

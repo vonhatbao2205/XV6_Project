@@ -20,6 +20,29 @@ static uint8 host_mac[ETHADDR_LEN] = { 0x52, 0x55, 0x0a, 0x00, 0x02, 0x02 };
 
 static struct spinlock netlock;
 
+// netlock protects the port table and each live FIFO. A queue owns the
+// pages between head and head + count until recv or unbind takes them.
+#define NPORTS (1 << 16)
+#define QSIZE  16
+
+struct datagram {
+  char *buf;
+  uint32 src;
+  uint16 sport;
+  uint16 offset;
+  uint16 len;
+};
+
+struct udpqueue {
+  uint64 generation;
+  int head;
+  int count;
+  struct datagram packets[QSIZE];
+};
+
+static struct udpqueue *ports[NPORTS];
+static uint64 next_generation;
+
 void
 netinit(void)
 {
@@ -35,11 +58,26 @@ netinit(void)
 uint64
 sys_bind(void)
 {
-  //
-  // Your code here.
-  //
+  int port;
+  argint(0, &port);
+  if (port <= 0 || port >= NPORTS)
+    return -1;
 
-  return -1;
+  struct udpqueue *q = (struct udpqueue *)kalloc();
+  if (q == 0)
+    return -1;
+  q->head = q->count = 0;
+
+  acquire(&netlock);
+  if (ports[port]) {
+    release(&netlock);
+    kfree(q);
+    return -1;
+  }
+  q->generation = ++next_generation;
+  ports[port] = q;
+  release(&netlock);
+  return 0;
 }
 
 //
@@ -50,10 +88,25 @@ sys_bind(void)
 uint64
 sys_unbind(void)
 {
-  //
-  // Your code here.
-  //
+  int port;
+  argint(0, &port);
+  if (port <= 0 || port >= NPORTS)
+    return -1;
 
+  acquire(&netlock);
+  struct udpqueue *q = ports[port];
+  if (q == 0) {
+    release(&netlock);
+    return -1;
+  }
+  ports[port] = 0;
+  wakeup(&ports[port]);
+  release(&netlock);
+
+  // The detached queue is private, even if the port is already bound again.
+  for (int i = 0; i < q->count; i++)
+    kfree(q->packets[(q->head + i) % QSIZE].buf);
+  kfree(q);
   return 0;
 }
 
@@ -75,10 +128,54 @@ sys_unbind(void)
 uint64
 sys_recv(void)
 {
-  //
-  // Your code here.
-  //
-  return -1;
+  struct proc *p = myproc();
+  int port, maxlen;
+  uint64 src, sport, buf;
+  argint(0, &port);
+  argaddr(1, &src);
+  argaddr(2, &sport);
+  argaddr(3, &buf);
+  argint(4, &maxlen);
+  if (port <= 0 || port >= NPORTS || maxlen < 0)
+    return -1;
+
+  acquire(&netlock);
+  struct udpqueue *q = ports[port];
+  if (q == 0) {
+    release(&netlock);
+    return -1;
+  }
+  uint64 generation = q->generation;
+  while (q->count == 0) {
+    if (killed(p)) {
+      release(&netlock);
+      return -1;
+    }
+    // Register while the queue is locked. Sleep on the permanent table
+    // entry, not the queue page that unbind can free while we sleep.
+    sleep_prepare(&ports[port]);
+    release(&netlock);
+    sleep();
+    acquire(&netlock);
+    q = ports[port];
+    if (q == 0 || q->generation != generation) {
+      release(&netlock);
+      return -1;
+    }
+  }
+  struct datagram pkt = q->packets[q->head];
+  q->head = (q->head + 1) % QSIZE;
+  q->count--;
+  release(&netlock);
+
+  int n = pkt.len < maxlen ? pkt.len : maxlen;
+  pagetable_t pt = p->pagetable;
+  if (copyout(pt, p->sz, src, (char *)&pkt.src, sizeof(pkt.src)) < 0 ||
+      copyout(pt, p->sz, sport, (char *)&pkt.sport, sizeof(pkt.sport)) < 0 ||
+      copyout(pt, p->sz, buf, pkt.buf + pkt.offset, n) < 0)
+    n = -1;
+  kfree(pkt.buf);
+  return n;
 }
 
 // This code is lifted from FreeBSD's ping.c, and is copyright by the Regents
@@ -187,12 +284,48 @@ ip_rx(char *buf, int len)
     printk("ip_rx: received an IP packet\n");
   seen_ip = 1;
 
-  printk("."); // help Tulip receive debugging; delete if you want to.
+  // Ethernet leaves the IP header unaligned. Copy the fixed fields only.
+  struct ip ip;
+  struct udp udp;
+  int ethlen = sizeof(struct eth);
+  if (len < ethlen + (int)sizeof(ip))
+    goto drop;
+  memmove(&ip, buf + ethlen, sizeof(ip));
+  int ihl = (ip.ip_vhl & 0xf) * 4;
+  int total = ntohs(ip.ip_len);
+  // Reject MF and non-zero fragment offsets. We don't reassemble IPv4.
+  if ((ip.ip_vhl >> 4) != 4 || ihl < sizeof(ip) || ip.ip_p != IPPROTO_UDP ||
+      ntohl(ip.ip_dst) != local_ip || (ntohs(ip.ip_off) & 0x3fff) ||
+      total < ihl + sizeof(udp) || total > len - ethlen)
+    goto drop;
 
-  //
-  // Your code here.
-  //
-  
+  memmove(&udp, buf + ethlen + ihl, sizeof(udp));
+  int ulen = ntohs(udp.ulen);
+  if (ulen < sizeof(udp) || ulen > total - ihl)
+    goto drop;
+
+  uint16 port = ntohs(udp.dport);
+  acquire(&netlock);
+  struct udpqueue *q = ports[port];
+  if (q == 0 || q->count == QSIZE) {
+    release(&netlock);
+    goto drop;
+  }
+  int tail = (q->head + q->count) % QSIZE;
+  q->packets[tail] = (struct datagram){
+    .buf = buf,
+    .src = ntohl(ip.ip_src),
+    .sport = ntohs(udp.sport),
+    .offset = ethlen + ihl + sizeof(udp),
+    .len = ulen - sizeof(udp),
+  };
+  q->count++;
+  wakeup(&ports[port]);
+  release(&netlock);
+  return;
+
+drop:
+  kfree(buf);
 }
 
 //
@@ -245,7 +378,8 @@ arp_rx(char *inbuf)
 
 //
 // the tulip driver should call net_rx() for each
-// packet received. net_rx() always calls kfree(buf).
+// packet received. net_rx() takes ownership of buf; a queued UDP
+// packet is freed later by recv() or unbind().
 //
 void
 net_rx(char *buf, int len)

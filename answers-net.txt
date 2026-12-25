@@ -62,4 +62,17 @@ Question 3. Why does each port have a limit on its queue (16 packets),
 and what could happen to the kernel without it? Why must a full queue on
 one port not affect delivery to other ports?
 
-   TODO (Part Two)
+   Every queued datagram keeps a whole 4096-byte receive page, even for a
+   one-byte payload. If a process stops reading, an unbounded queue could
+   consume all free pages. The driver would then lose packets for lack of
+   replacement buffers, and unrelated processes could fail to get memory.
+
+   Sixteen is the lab's per-port bound, not a UDP protocol constant. It
+   absorbs a short burst while limiting retained packet data to 64 KiB per
+   bound port, plus the queue itself. When that FIFO is full, the kernel
+   frees the incoming packet and keeps the older packets in order.
+
+   The limit must be local to the destination port. In ping3, a burst for
+   port 2008 must not prevent delivery of the two replies to port 2009.
+   A single shared queue limit would let one idle reader deny service to
+   unrelated readers. Per-port limits still share the kernel's memory pool.
