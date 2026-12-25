@@ -56,15 +56,15 @@ struct rx_desc {
   uint32 unused;  // RDES3
 };
 
-#define RDES0_OWN (1U << 31) // set: the NIC owns the descriptor
-#define RDES0_FS  (1 << 9)   // buffer holds the start of the frame
-#define RDES0_LS  (1 << 8)   // buffer holds the end of the frame
-#define RDES0_ES  (1 << 15)  // the frame has an error
+#define RDES0_OWN        (1U << 31) // set: the NIC owns the descriptor
+#define RDES0_FS         (1 << 9)   // buffer holds the start of the frame
+#define RDES0_LS         (1 << 8)   // buffer holds the end of the frame
+#define RDES0_ES         (1 << 15)  // the frame has an error
 #define RDES0_FL(status) (((status) >> 16) & 0x3fff) // length with CRC
-#define RDES1_RER (1 << 25)  // last descriptor of the ring
+#define RDES1_RER        (1 << 25) // last descriptor of the ring
 
-#define NTX 16
-#define NRX 16
+#define NTX         16
+#define NRX         16
 #define RX_BUF_SIZE 1020 // must be a multiple of 4
 #define FRAME_MAX   1514 // Ethernet header and 1500 bytes, without CRC
 #define CRC_LEN     4
@@ -190,8 +190,8 @@ tulip_xmit(char *buf, int len)
 
   tx_bufs[i] = buf;
   tx_ring[i].buf = (uint64)buf;
-  tx_ring[i].control = len | TDES1_FS | TDES1_LS | TDES1_IC |
-                       (i == NTX - 1 ? TDES1_TER : 0);
+  tx_ring[i].control =
+    len | TDES1_FS | TDES1_LS | TDES1_IC | (i == NTX - 1 ? TDES1_TER : 0);
   // OWN goes last: from then on the NIC may read the descriptor and buf.
   io_fence();
   tx_ring[i].status = TDES0_OWN;
