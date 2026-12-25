@@ -252,7 +252,7 @@ rx_give(int i, char *buf)
       (i == NRX - 1 ? RDES1_RER : 0);
   // the NIC may use the descriptor as
   // soon as it sees OWN.
-  __sync_synchronize();
+  io_fence();
   rx_ring[i].status = RDES0_OWN;
 }
 \end{lstlisting}
@@ -266,7 +266,7 @@ for (int i = 0; i < NRX; i++) {
     panic("tulip_init: kalloc");
   rx_give(i, buf);
 }
-__sync_synchronize();
+io_fence();
 csr_write(CSR_RX_LIST, (uint64)rx_ring); // CSR3
 csr_write(CSR_TX_LIST, (uint64)tx_ring); // CSR4
 csr_write(CSR_INTR, INTR_ALL);           // CSR7
@@ -277,7 +277,7 @@ csr_write(CSR_OPMODE, OPMODE_MBO |       // CSR6
 \srcname{kernel/tulip.c: \cc{rx\_give()} và phần cuối của \cc{tulip\_init()}}
 
 \subsection{Task 2: Gửi gói tin}\label{sec:task2}
-\cc{tulip\_xmit()} lấy descriptor \cc{tx\_next}, điền địa chỉ, độ dài cùng các cờ \cc{FS}, \cc{LS}, \cc{IC}, bật OWN rồi ghi CSR1. OWN được ghi sau cùng, sau một memory barrier, vì từ lúc đó NIC có thể đọc descriptor. \cc{tx\_bufs[i]} khác 0 nghĩa là descriptor \cc{i} còn giữ một buffer chưa giải phóng. Sau \cc{tx\_reclaim()}, điều đó chỉ còn đúng với descriptor mà NIC đang giữ, nên \cc{tx\_bufs[tx\_next] != 0} là dấu hiệu vòng đầy.
+\cc{tulip\_xmit()} lấy descriptor \cc{tx\_next}, điền địa chỉ, độ dài cùng các cờ \cc{FS}, \cc{LS}, \cc{IC}, bật OWN rồi ghi CSR1. OWN được ghi sau cùng, vì từ lúc đó NIC có thể đọc descriptor. Trước và sau lần ghi này có \cc{io\_fence()} (\cc{fence iorw,iorw} trong \cc{riscv.h}, \cc{virtio\_disk.c} cũng dùng): fence thường chỉ xếp thứ tự các lần truy cập RAM, còn ở đây cần cả thứ tự giữa RAM và thanh ghi của NIC. \cc{tx\_bufs[i]} khác 0 nghĩa là descriptor \cc{i} còn giữ một buffer chưa giải phóng. Sau \cc{tx\_reclaim()}, điều đó chỉ còn đúng với descriptor mà NIC đang giữ, nên \cc{tx\_bufs[tx\_next] != 0} là dấu hiệu vòng đầy.
 
 Hàm trả $-1$ khi vòng đầy hoặc khi \cc{len} vượt 1514 byte, khung Ethernet lớn nhất chưa tính CRC. \cc{sys\_send()} cho phép gói tới 4096 byte, trong khi trường độ dài của \cc{TDES1} chỉ có 11 bit. Vì mã gốc khai báo \cc{tulip\_xmit()} là \cc{void}, prototype đổi thành \cc{int} và \cc{sys\_send()} trả kết quả này cho user.
 
@@ -298,9 +298,9 @@ tx_ring[i].buf = (uint64)buf;
 tx_ring[i].control = len | TDES1_FS |
     TDES1_LS | TDES1_IC |
     (i == NTX - 1 ? TDES1_TER : 0);
-__sync_synchronize();
+io_fence();
 tx_ring[i].status = TDES0_OWN;
-__sync_synchronize();
+io_fence();
 csr_write(CSR_TX_POLL, 1); // CSR1
 release(&tulip_lock);
 \end{lstlisting}
@@ -340,13 +340,14 @@ Tulip dùng IRQ 33 (\cc{TULIP\_IRQ}). \cc{plic.c} của nhánh \cc{net} đã đ�
 acquire(&tulip_lock);
 csr_write(CSR_STATUS,           // CSR5
           csr_read(CSR_STATUS) | INTR_ALL);
+io_fence();
 tx_reclaim();
 while ((rx_ring[rx_next].status & RDES0_OWN) == 0) {
   int i = rx_next;
   uint32 status = rx_ring[i].status;
   char *buf = rx_bufs[i];
   char *fresh = 0;
-  __sync_synchronize();
+  io_fence();
   if ((status & (RDES0_FS | RDES0_LS | RDES0_ES))
       == (RDES0_FS | RDES0_LS))
     fresh = kalloc();
@@ -358,7 +359,7 @@ while ((rx_ring[rx_next].status & RDES0_OWN) == 0) {
     acquire(&tulip_lock);
   }
 }
-__sync_synchronize();
+io_fence();
 csr_write(CSR_RX_POLL, 1); // CSR2
 release(&tulip_lock);
 \end{lstlisting}
@@ -381,7 +382,7 @@ release(&tulip_lock);
 \textbf{Q2. Bit OWN của descriptor nhận có nghĩa gì? Điều gì xảy ra nếu handler quên trả descriptor, và vì sao phải ghi CSR2 ở cuối?} OWN = 1 nghĩa là descriptor và buffer thuộc NIC, driver không được đụng vào. OWN = 0 nghĩa là NIC đã ghi xong khung, driver được đọc. NIC xóa bit này, driver đặt lại. Nếu handler không trả descriptor, NIC dùng hết vòng sau 16 khung. Nó đặt bit \cc{RU} trong CSR5, tạm dừng nhận và bỏ các khung đến sau (manual, mục 4.3.6.3); xv6 vẫn gửi được nhưng không nhận thêm gì. Với vòng quét ở trên, handler còn lặp mãi vì không gặp descriptor nào có OWN = 1. NIC đang tạm dừng không theo dõi bộ nhớ, nên không biết OWN đã được bật lại. Ghi CSR2 bảo nó đọc lại descriptor hiện tại và nhận tiếp; nếu không ghi, nó chỉ thử lại khi có khung mới đến. Lệnh ghi đứng cuối vì khi đó các descriptor đã sẵn sàng.
 
 \subsection{Khóa trong driver}\label{sec:lock}
-Một spinlock \cc{tulip\_lock} bảo vệ hai vòng, \cc{tx\_bufs}, \cc{rx\_bufs}, \cc{tx\_next} và \cc{rx\_next}. \cc{acquire()} tắt ngắt trên CPU đang giữ khóa, nên trình xử lý ngắt không thể chen vào giữa \cc{tulip\_xmit()} trên cùng CPU rồi chờ chính khóa đó. \cc{tulip\_intr()} nhả khóa trước khi gọi \cc{net\_rx()}, vì \cc{arp\_rx()} gọi lại \cc{tulip\_xmit()} và spinlock của xv6 không cho một CPU lấy khóa hai lần. Lúc nhả khóa, descriptor đã về NIC và \cc{rx\_next} đã tăng, nên trạng thái của vòng đã nhất quán. Thứ tự gói vẫn giữ, vì PLIC không giao IRQ 33 cho CPU khác trước khi \cc{plic\_complete()} được gọi. Trong lúc giữ \cc{tulip\_lock}, driver chỉ lấy thêm khóa của \cc{kalloc}/\cc{kfree}.
+Một spinlock \cc{tulip\_lock} bảo vệ hai vòng, \cc{tx\_bufs}, \cc{rx\_bufs}, \cc{tx\_next} và \cc{rx\_next}. Các biến này phải khớp với nhau (\cc{tx\_bufs[i]} khác 0 khi và chỉ khi descriptor \cc{i} còn giữ buffer), nên dùng chung một khóa. Khóa này lo cả ba tình huống mà mục 6.3 của sách xv6 nêu cho driver: hai process cùng gửi trên hai CPU, ngắt đến trên chính CPU đang gửi, và ngắt đến trên CPU khác. \cc{acquire()} tắt ngắt trên CPU đang giữ khóa, nên trình xử lý ngắt không thể chen vào giữa \cc{tulip\_xmit()} trên cùng CPU rồi chờ chính khóa đó. \cc{tulip\_intr()} nhả khóa trước khi gọi \cc{net\_rx()}, vì \cc{arp\_rx()} gọi lại \cc{tulip\_xmit()} và spinlock của xv6 không cho một CPU lấy khóa hai lần (sách xv6, mục 7.4). Lúc nhả khóa, descriptor đã về NIC và \cc{rx\_next} đã tăng, nên trạng thái của vòng đã nhất quán. Thứ tự gói vẫn giữ, vì PLIC không giao IRQ 33 cho CPU khác trước khi \cc{plic\_complete()} được gọi. Trong lúc giữ \cc{tulip\_lock}, driver chỉ lấy thêm \cc{kmem.lock} (trong \cc{kalloc}/\cc{kfree}), nên không có vòng chờ khóa.
 
 % =================================================================== 4
 \section{Part 2: Nhận UDP}\label{sec:part2}
@@ -470,7 +471,7 @@ Hai gói tiếp theo là ARP (\cc{type} \cc{0806}): host hỏi ai có 10.0.2.15 
 \centering\small
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{7.1cm} c >{\raggedright\arraybackslash}X@{}}
 \headrow \thd{Phép thử} & \thd{CPU} & \thd{Kết quả} \\
-8 process gửi 1600 gói, cùng lúc host gửi và nhận lại liên tục & 1, 3, 8 & Đủ 1600 gói; hơn 170\,000 gói echo mỗi lần chạy, không mất, không sai nội dung \\
+8 process gửi 1600 gói, cùng lúc host gửi và nhận lại liên tục & 1, 3, 8 & Đủ 1600 gói; hơn 110\,000 gói echo mỗi lần chạy, không mất, không sai nội dung \\
 \rowcolor{rowalt}
 Gói 1400 byte xen giữa 2000 gói ngắn & 1, 3 & Gói dài bị bỏ, đủ 2000 gói ngắn được trả lại \\
 Khung nhận dài 1016 và 1017 byte & 3 & 1016 được nhận, 1017 bị bỏ \\
@@ -507,7 +508,7 @@ Driver ngừng nhận sau vài trăm gói khi gửi và nhận cùng lúc & Bit 
 \begin{itemize}
   \item Buffer nhận dài 1020 byte theo đề, nên payload UDP nhận được tối đa là 974 byte. Khung dài hơn chiếm nhiều descriptor và driver bỏ cả khung.
   \item Khi NIC hết descriptor nhận, gói đến thêm bị mất. UDP cho phép điều này.
-  \item Driver không xử lý các lỗi mà QEMU không giả lập, như transmit underflow hay mất kết nối. \cc{\_\_sync\_synchronize()} chỉ sinh \cc{fence rw,rw}, đủ cho QEMU; trên phần cứng thật cần fence có cả I/O quanh các lần ghi CSR.
+  \item Driver không xử lý các lỗi mà QEMU không giả lập, như transmit underflow hay mất kết nối.
   \item \cc{sys\_send()} của mã gốc không kiểm tra \cc{len} âm: \cc{total} vẫn nhỏ hơn 4096, còn \cc{copyin()} nhận một độ dài rất lớn và có thể ghi quá trang vừa cấp. Lỗi này có sẵn ở commit \cc{542385b} và nằm ngoài yêu cầu của Part 1 nên được giữ nguyên.
   \item \TODO{Part 2}
 \end{itemize}
@@ -520,7 +521,7 @@ Driver ngừng nhận sau vài trăm gói khi gửi và nhận cùng lúc & Bit 
 T1. Khởi tạo Tulip & 1.0 & Xuất sắc & Struct theo Hình 4-7 và 4-2 của manual; có \cc{TER}/\cc{RER}; buffer 1020 byte, OWN = 1; CSR3, 4, 7, 6 đúng thứ tự; thanh ghi \cc{volatile}. \\
 \rowcolor{rowalt}
 T2. \cc{tulip\_xmit} và Q1 & 1.25 + 0.25 & Xuất sắc & Đạt \cc{txone}, \cc{tx32}; không chờ; trả $-1$ khi vòng đầy; OWN ghi cuối; có khóa; không rò trang (Bảng~\ref{tab:stress}). \\
-T3. Trình xử lý ngắt nhận và Q2 & 1.75 + 0.25 & Xuất sắc & Đạt \cc{arp\_rx}, \cc{ip\_rx}, \cc{rxone}, \cc{rx32}; quét hết vòng; thay buffer; ghi CSR5 và CSR2; hơn 170\,000 gói liên tục không mất. \\
+T3. Trình xử lý ngắt nhận và Q2 & 1.75 + 0.25 & Xuất sắc & Đạt \cc{arp\_rx}, \cc{ip\_rx}, \cc{rxone}, \cc{rx32}; quét hết vòng; thay buffer; ghi CSR5 và CSR2; hơn 110\,000 gói liên tục không mất. \\
 \rowcolor{rowalt}
 T4. \cc{bind}, \cc{unbind} & 1.0 & \TODO{mức} & \TODO{minh chứng} \\
 T5. \cc{ip\_rx} và Q3 & 1.75 + 0.25 & \TODO{mức} & \TODO{minh chứng} \\
@@ -540,7 +541,7 @@ Báo cáo & 1.0 & \TODO{mức} & \TODO{minh chứng} \\
 \begin{enumerate}[label={[\arabic*]},leftmargin=2.2em,itemsep=3pt,before=\raggedright]
   \item CS333 Hệ điều hành, \emph{Lab 5: Networking} (đề bài, yêu cầu nộp bài và rubric), 2026.
   \item MIT 6.1810, \emph{Lab: networking}, Fall 2026. \url{https://pdos.csail.mit.edu/6.828/2026/labs/net.html}
-  \item R. Cox, M. F. Kaashoek, R. Morris, \emph{xv6: a simple, Unix-like teaching operating system (RISC-V)}, chương 6 (Locking). \url{https://mit-pdos.github.io/xv6-riscv-book/}
+  \item R. Cox, M. F. Kaashoek, R. Morris, \emph{xv6: a simple, Unix-like teaching operating system (RISC-V)}, chương 6 (Interrupts and device drivers) và chương 7 (Locking). \url{https://mit-pdos.github.io/xv6-riscv-book/}
   \item \emph{Digital Semiconductor 21143 PCI/CardBus 10/100-Mb/s Ethernet LAN Controller Hardware Reference Manual}: mục 3.2.2 (CSR) và 4.2 (descriptor).
   \item Mã nguồn xv6-labs-2026, nhánh \cc{net}: \cc{kernel/\{tulip,net,pci,trap,plic\}.c}, \cc{kernel/net.h}, \cc{user/nettest.c}, \cc{nettest.py}.
   \item Mã nguồn QEMU 11.1.2: \cc{hw/net/tulip.c}, \cc{hw/intc/sifive\_plic.c}, \cc{hw/pci/pci.c}. \url{https://gitlab.com/qemu-project/qemu}
