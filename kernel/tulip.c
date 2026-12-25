@@ -110,7 +110,7 @@ rx_give(int i, char *buf)
   rx_ring[i].buf = (uint64)buf;
   rx_ring[i].control = RX_BUF_SIZE | (i == NRX - 1 ? RDES1_RER : 0);
   // the NIC may use the descriptor as soon as it sees OWN.
-  __sync_synchronize();
+  io_fence();
   rx_ring[i].status = RDES0_OWN;
 }
 
@@ -151,7 +151,7 @@ tulip_init(volatile uint64 *csrs)
       panic("tulip_init: kalloc");
     rx_give(i, buf);
   }
-  __sync_synchronize();
+  io_fence();
 
   // the ring addresses must be set before the device is started.
   csr_write(CSR_RX_LIST, (uint64)rx_ring);
@@ -193,9 +193,9 @@ tulip_xmit(char *buf, int len)
   tx_ring[i].control = len | TDES1_FS | TDES1_LS | TDES1_IC |
                        (i == NTX - 1 ? TDES1_TER : 0);
   // OWN goes last: from then on the NIC may read the descriptor and buf.
-  __sync_synchronize();
+  io_fence();
   tx_ring[i].status = TDES0_OWN;
-  __sync_synchronize();
+  io_fence();
   csr_write(CSR_TX_POLL, 1);
 
   release(&tulip_lock);
@@ -216,6 +216,7 @@ tulip_intr(void)
   // the read and the write would stay set and hold the interrupt line high,
   // and qemu's PLIC reports an interrupt only when the line rises.
   csr_write(CSR_STATUS, csr_read(CSR_STATUS) | INTR_ALL);
+  io_fence();
 
   tx_reclaim();
 
@@ -227,7 +228,7 @@ tulip_intr(void)
     char *fresh = 0;
 
     // read OWN before the frame the NIC wrote.
-    __sync_synchronize();
+    io_fence();
 
     // accept only frames that fit in one buffer and have no error.
     if ((status & (RDES0_FS | RDES0_LS | RDES0_ES)) == (RDES0_FS | RDES0_LS))
@@ -246,7 +247,7 @@ tulip_intr(void)
   }
 
   // the NIC suspends reception when it runs out of descriptors.
-  __sync_synchronize();
+  io_fence();
   csr_write(CSR_RX_POLL, 1);
 
   release(&tulip_lock);
