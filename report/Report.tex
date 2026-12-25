@@ -338,7 +338,8 @@ Tulip dùng IRQ 33 (\cc{TULIP\_IRQ}). \cc{plic.c} của nhánh \cc{net} đã đ�
 \vspace{0pt}
 \begin{lstlisting}
 acquire(&tulip_lock);
-csr_write(CSR_STATUS, INTR_ALL); // CSR5
+csr_write(CSR_STATUS,           // CSR5
+          csr_read(CSR_STATUS) | INTR_ALL);
 tx_reclaim();
 while ((rx_ring[rx_next].status & RDES0_OWN) == 0) {
   int i = rx_next;
@@ -375,7 +376,7 @@ release(&tulip_lock);
 \end{minipage}
 
 \vspace{3pt}
-\textbf{Mất ngắt khi ghi lại giá trị vừa đọc.} Bản đầu tiên xác nhận ngắt bằng cách đọc CSR5 rồi ghi lại đúng giá trị đó. Bản này đạt bốn test chạy tay của Part 1, nhưng khi vừa gửi vừa nhận liên tục thì ngừng nhận hẳn sau 104 đến 480 gói, tùy lần chạy. Khi một sự kiện mới xảy ra giữa lần đọc và lần ghi, bit của nó không được xóa và đường ngắt giữ nguyên mức cao. PLIC của QEMU chỉ ghi nhận ngắt khi đường ngắt chuyển từ thấp lên cao, nên từ đó không còn ngắt nào nữa. Trace \cc{tulip\_irq} của QEMU cho thấy đúng như vậy: các dòng cuối đều là \cc{assert}, không có \cc{deassert}. Bản nộp ghi 1 vào cả ba bit mà driver dùng (\cc{INTR\_ALL}), nên đường ngắt luôn hạ xuống. Sự kiện xảy ra trước lần ghi đã có descriptor để vòng quét thấy, sự kiện xảy ra sau tạo ngắt mới.
+\textbf{Mất ngắt khi ghi lại giá trị vừa đọc.} Bản đầu tiên xác nhận ngắt bằng cách đọc CSR5 rồi ghi lại đúng giá trị đó. Bản này đạt bốn test chạy tay của Part 1, nhưng khi vừa gửi vừa nhận liên tục thì ngừng nhận hẳn sau 104 đến 480 gói, tùy lần chạy. Khi một sự kiện mới xảy ra giữa lần đọc và lần ghi, bit của nó không được xóa và đường ngắt giữ nguyên mức cao. PLIC của QEMU chỉ ghi nhận ngắt khi đường ngắt chuyển từ thấp lên cao, nên từ đó không còn ngắt nào nữa. Trace \cc{tulip\_irq} của QEMU cho thấy đúng như vậy: các dòng cuối đều là \cc{assert}, không có \cc{deassert}. Theo manual (mục 4.3.4), chip thật hạ đường ngắt một chu kỳ rồi nâng lại trong trường hợp này, nhưng QEMU không giả lập điều đó. Bản nộp ghi lại các bit đã đọc và luôn thêm ba bit mà driver bật (\cc{INTR\_ALL}), nên đường ngắt chắc chắn hạ xuống. Sự kiện xảy ra trước lần ghi đã có descriptor để vòng quét thấy, sự kiện xảy ra sau tạo ngắt mới.
 
 \textbf{Q2. Bit OWN của descriptor nhận có nghĩa gì? Điều gì xảy ra nếu handler quên trả descriptor, và vì sao phải ghi CSR2 ở cuối?} OWN = 1 nghĩa là descriptor và buffer thuộc NIC, driver không được đụng vào. OWN = 0 nghĩa là NIC đã ghi xong khung, driver được đọc. NIC xóa bit này, driver đặt lại. Nếu handler không trả descriptor, NIC dùng hết vòng sau 16 khung. Nó đặt bit \cc{RU} trong CSR5, tạm dừng nhận và bỏ các khung đến sau (manual, mục 4.3.6.3); xv6 vẫn gửi được nhưng không nhận thêm gì. Với vòng quét ở trên, handler còn lặp mãi vì không gặp descriptor nào có OWN = 1. NIC đang tạm dừng không theo dõi bộ nhớ, nên không biết OWN đã được bật lại. Ghi CSR2 bảo nó đọc lại descriptor hiện tại và nhận tiếp; nếu không ghi, nó chỉ thử lại khi có khung mới đến. Lệnh ghi đứng cuối vì khi đó các descriptor đã sẵn sàng.
 
@@ -469,7 +470,7 @@ Hai gói tiếp theo là ARP (\cc{type} \cc{0806}): host hỏi ai có 10.0.2.15 
 \centering\small
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{7.1cm} c >{\raggedright\arraybackslash}X@{}}
 \headrow \thd{Phép thử} & \thd{CPU} & \thd{Kết quả} \\
-8 process gửi 1600 gói, cùng lúc host gửi và nhận lại liên tục & 1, 3, 8 & Đủ 1600 gói; hơn 220\,000 gói echo mỗi lần chạy, không mất, không sai nội dung \\
+8 process gửi 1600 gói, cùng lúc host gửi và nhận lại liên tục & 1, 3, 8 & Đủ 1600 gói; hơn 170\,000 gói echo mỗi lần chạy, không mất, không sai nội dung \\
 \rowcolor{rowalt}
 Gói 1400 byte xen giữa 2000 gói ngắn & 1, 3 & Gói dài bị bỏ, đủ 2000 gói ngắn được trả lại \\
 Khung nhận dài 1016 và 1017 byte & 3 & 1016 được nhận, 1017 bị bỏ \\
@@ -493,7 +494,7 @@ Host gửi dồn 300 gói một lượt, lặp 5 lần & 3 & Phần lớn bị b
 \centering\small
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{5.2cm} >{\raggedright\arraybackslash}X@{}}
 \headrow \thd{Vấn đề} & \thd{Nguyên nhân và cách xử lý} \\
-Driver ngừng nhận sau vài trăm gói khi gửi và nhận cùng lúc & Bit của CSR5 bật lên giữa lần đọc và lần ghi lại không được xóa, đường ngắt kẹt ở mức cao. Ghi 1 vào mọi bit driver dùng (mục~\ref{sec:task3}). \\
+Driver ngừng nhận sau vài trăm gói khi gửi và nhận cùng lúc & Bit của CSR5 bật lên giữa lần đọc và lần ghi lại không được xóa, đường ngắt kẹt ở mức cao. Luôn xóa cả ba bit driver bật, dù lần đọc không thấy chúng (mục~\ref{sec:task3}). \\
 \rowcolor{rowalt}
 \cc{send()} nhận gói dài hơn khung Ethernet & Trường độ dài của \cc{TDES1} chỉ có 11 bit; \cc{tulip\_xmit()} trả $-1$ khi \cc{len} quá 1514 (mục~\ref{sec:task2}). \\
 \TODO{Part 2} & \TODO{ghi lại lỗi thật đã gặp} \\
@@ -506,7 +507,8 @@ Driver ngừng nhận sau vài trăm gói khi gửi và nhận cùng lúc & Bit 
 \begin{itemize}
   \item Buffer nhận dài 1020 byte theo đề, nên payload UDP nhận được tối đa là 974 byte. Khung dài hơn chiếm nhiều descriptor và driver bỏ cả khung.
   \item Khi NIC hết descriptor nhận, gói đến thêm bị mất. UDP cho phép điều này.
-  \item Driver không xử lý các lỗi mà QEMU không giả lập, như transmit underflow hay mất kết nối.
+  \item Driver không xử lý các lỗi mà QEMU không giả lập, như transmit underflow hay mất kết nối. \cc{\_\_sync\_synchronize()} chỉ sinh \cc{fence rw,rw}, đủ cho QEMU; trên phần cứng thật cần fence có cả I/O quanh các lần ghi CSR.
+  \item \cc{sys\_send()} của mã gốc không kiểm tra \cc{len} âm: \cc{total} vẫn nhỏ hơn 4096, còn \cc{copyin()} nhận một độ dài rất lớn và có thể ghi quá trang vừa cấp. Lỗi này có sẵn ở commit \cc{542385b} và nằm ngoài yêu cầu của Part 1 nên được giữ nguyên.
   \item \TODO{Part 2}
 \end{itemize}
 
@@ -518,7 +520,7 @@ Driver ngừng nhận sau vài trăm gói khi gửi và nhận cùng lúc & Bit 
 T1. Khởi tạo Tulip & 1.0 & Xuất sắc & Struct theo Hình 4-7 và 4-2 của manual; có \cc{TER}/\cc{RER}; buffer 1020 byte, OWN = 1; CSR3, 4, 7, 6 đúng thứ tự; thanh ghi \cc{volatile}. \\
 \rowcolor{rowalt}
 T2. \cc{tulip\_xmit} và Q1 & 1.25 + 0.25 & Xuất sắc & Đạt \cc{txone}, \cc{tx32}; không chờ; trả $-1$ khi vòng đầy; OWN ghi cuối; có khóa; không rò trang (Bảng~\ref{tab:stress}). \\
-T3. Trình xử lý ngắt nhận và Q2 & 1.75 + 0.25 & Xuất sắc & Đạt \cc{arp\_rx}, \cc{ip\_rx}, \cc{rxone}, \cc{rx32}; quét hết vòng; thay buffer; ghi CSR5 và CSR2; hơn 220\,000 gói liên tục không mất. \\
+T3. Trình xử lý ngắt nhận và Q2 & 1.75 + 0.25 & Xuất sắc & Đạt \cc{arp\_rx}, \cc{ip\_rx}, \cc{rxone}, \cc{rx32}; quét hết vòng; thay buffer; ghi CSR5 và CSR2; hơn 170\,000 gói liên tục không mất. \\
 \rowcolor{rowalt}
 T4. \cc{bind}, \cc{unbind} & 1.0 & \TODO{mức} & \TODO{minh chứng} \\
 T5. \cc{ip\_rx} và Q3 & 1.75 + 0.25 & \TODO{mức} & \TODO{minh chứng} \\
@@ -542,7 +544,7 @@ Báo cáo & 1.0 & \TODO{mức} & \TODO{minh chứng} \\
   \item \emph{Digital Semiconductor 21143 PCI/CardBus 10/100-Mb/s Ethernet LAN Controller Hardware Reference Manual}: mục 3.2.2 (CSR) và 4.2 (descriptor).
   \item Mã nguồn xv6-labs-2026, nhánh \cc{net}: \cc{kernel/\{tulip,net,pci,trap,plic\}.c}, \cc{kernel/net.h}, \cc{user/nettest.c}, \cc{nettest.py}.
   \item Mã nguồn QEMU 11.1.2: \cc{hw/net/tulip.c}, \cc{hw/intc/sifive\_plic.c}, \cc{hw/pci/pci.c}. \url{https://gitlab.com/qemu-project/qemu}
-  \item Công cụ AI. Claude Code (Anthropic) viết mã của Part 1 (\cc{kernel/tulip.c}, các thay đổi trong \cc{trap.c}, \cc{defs.h}, \cc{sys\_send()}), chương trình thử tải, câu trả lời Q1 và Q2, và nội dung báo cáo cho phần chung và Part 1; công cụ này cũng dựng khung cho Part 2 và tạo ảnh minh chứng từ output thật. Codex (OpenAI) được giao rà soát driver. \TODO{kết quả rà soát của Codex} \TODO{Part 2: khai báo AI đã dùng, nếu có.} Nhóm chịu trách nhiệm về toàn bộ nội dung bài nộp.
+  \item Công cụ AI. Claude Code (Anthropic) viết mã của Part 1 (\cc{kernel/tulip.c}, các thay đổi trong \cc{trap.c}, \cc{defs.h}, \cc{sys\_send()}), chương trình thử tải, câu trả lời Q1 và Q2, và nội dung báo cáo cho phần chung và Part 1; công cụ này cũng dựng khung cho Part 2 và tạo ảnh minh chứng từ output thật. Codex (OpenAI) rà soát mã Part 1 theo đề, manual và mã QEMU, tự chạy test trên bản sao và không sửa mã; góp ý của Codex dẫn đến việc xóa thêm các bit khác của CSR5, sửa vài chú thích và bổ sung mục hạn chế. \TODO{Part 2: khai báo AI đã dùng, nếu có.} Nhóm chịu trách nhiệm về toàn bộ nội dung bài nộp.
 \end{enumerate}
 
 \end{document}
