@@ -13,6 +13,72 @@
 #include "proc.h"
 #include "defs.h"
 
+// The CSRs used here (Section 3.2.2). Each is 32 bits wide, and they
+// are 8 bytes apart.
+#define CSR_RX_LIST 3 // address of the receive ring
+#define CSR_TX_LIST 4 // address of the transmit ring
+#define CSR_OPMODE  6 // start and stop the device
+#define CSR_INTR    7 // interrupt enable
+
+#define OPMODE_SR  (1 << 1)  // start receive
+#define OPMODE_PR  (1 << 6)  // promiscuous
+#define OPMODE_ST  (1 << 13) // start transmit
+#define OPMODE_MBO (1 << 25) // must be one
+
+#define INTR_TI  (1 << 0)  // a frame was transmitted
+#define INTR_RI  (1 << 6)  // a frame was received
+#define INTR_NIS (1 << 16) // summary bit: enables TI and RI
+#define INTR_ALL (INTR_NIS | INTR_RI | INTR_TI) // causes the driver uses
+
+// Transmit descriptor (Figure 4-7).
+struct tx_desc {
+  uint32 status;  // TDES0
+  uint32 control; // TDES1
+  uint32 buf;     // TDES2, physical address of the frame
+  uint32 unused;  // TDES3
+};
+
+#define TDES1_TER (1 << 25) // last descriptor of the ring
+
+// Receive descriptor (Figure 4-2).
+struct rx_desc {
+  uint32 status;  // RDES0
+  uint32 control; // RDES1
+  uint32 buf;     // RDES2, physical address of the buffer
+  uint32 unused;  // RDES3
+};
+
+#define RDES0_OWN (1U << 31) // set: the NIC owns the descriptor
+#define RDES1_RER (1 << 25)  // last descriptor of the ring
+
+#define NTX 16
+#define NRX 16
+#define RX_BUF_SIZE 1020 // must be a multiple of 4
+
+static volatile uint64 *regs; // CSR0
+
+// The kernel maps RAM at its physical address, so a pointer to a ring or
+// a buffer is also the address the NIC needs for DMA. The NIC writes
+// descriptors too, hence volatile.
+static volatile struct tx_desc tx_ring[NTX] __attribute__((aligned(16)));
+static volatile struct rx_desc rx_ring[NRX] __attribute__((aligned(16)));
+
+static void
+csr_write(int n, uint32 val)
+{
+  *(volatile uint32 *)&regs[n] = val;
+}
+
+// Give rx_ring[i] to the NIC, with buf as its buffer.
+static void
+rx_give(int i, char *buf)
+{
+  rx_ring[i].buf = (uint64)buf;
+  rx_ring[i].control = RX_BUF_SIZE | (i == NRX - 1 ? RDES1_RER : 0);
+  // the NIC may use the descriptor as soon as it sees OWN.
+  __sync_synchronize();
+  rx_ring[i].status = RDES0_OWN;
+}
 
 //
 // called by pci_init().
@@ -22,8 +88,28 @@
 void
 tulip_init(volatile uint64 *csrs)
 {
-  // Your code here.
-  
+  regs = csrs;
+
+  // the driver owns every transmit descriptor until it has a frame to send.
+  for (int i = 0; i < NTX; i++) {
+    tx_ring[i].status = 0;
+    tx_ring[i].control = (i == NTX - 1 ? TDES1_TER : 0);
+  }
+
+  // the NIC owns every receive descriptor until a frame arrives.
+  for (int i = 0; i < NRX; i++) {
+    char *buf = kalloc();
+    if (buf == 0)
+      panic("tulip_init: kalloc");
+    rx_give(i, buf);
+  }
+  __sync_synchronize();
+
+  // the ring addresses must be set before the device is started.
+  csr_write(CSR_RX_LIST, (uint64)rx_ring);
+  csr_write(CSR_TX_LIST, (uint64)tx_ring);
+  csr_write(CSR_INTR, INTR_ALL);
+  csr_write(CSR_OPMODE, OPMODE_MBO | OPMODE_ST | OPMODE_SR | OPMODE_PR);
 }
 
 
@@ -38,4 +124,3 @@ tulip_xmit(char *buf, int len)
   // Your code here.
   
 }
-
