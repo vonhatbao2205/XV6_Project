@@ -1,0 +1,548 @@
+% Biên dịch: latexmk -xelatex Report.tex   (Overleaf: Compiler = XeLaTeX)
+% Ảnh output terminal và logo trường nằm trong images/.
+\documentclass[10pt,a4paper]{article}
+\usepackage[left=2cm,right=1.8cm,top=2.1cm,bottom=1.9cm,headheight=14pt,headsep=12pt,footskip=22pt]{geometry}
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,
+  ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\setmonofont{DejaVuSansMono}[Path=fonts/,Extension=.ttf,UprightFont=*,BoldFont=*-Bold,
+  ItalicFont=*-Oblique,BoldItalicFont=*-BoldOblique,Scale=0.86]
+\usepackage{polyglossia}
+\setdefaultlanguage{vietnamese}
+\usepackage[table]{xcolor}
+\usepackage{graphicx,booktabs,tabularx,array,multirow,etoolbox,enumitem,titlesec,
+  caption,float,fancyhdr,lastpage,listings,fancyvrb,tikz,multicol,needspace}
+\usetikzlibrary{arrows.meta,calc,positioning}
+\usepackage{hyperref}
+
+% ------------------------------------------------------------------ Thông tin bìa
+% Điền tên giảng viên / lớp nếu cần; để trống thì dòng tương ứng không hiển thị.
+\newcommand{\GVHD}{}
+\newcommand{\LOP}{}
+
+% ------------------------------------------------------------------ Màu và kiểu chung
+\definecolor{hcmus}{HTML}{283F78}
+\definecolor{boxbg}{HTML}{EDF1F8}
+\definecolor{codebg}{HTML}{F6F8FB}
+\definecolor{rowalt}{HTML}{F4F6FA}
+\definecolor{cmt}{HTML}{3B7A57}
+\definecolor{str}{HTML}{9A3B26}
+\definecolor{cowc}{HTML}{B45309}
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=hcmus,
+  pdftitle={Báo cáo Lab 5: Networking},
+  pdfauthor={Võ Nhất Bảo, Phạm Lê Huy Hoàng}}
+\graphicspath{{images/}}
+
+\linespread{1.0}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\tolerance=2000
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\emergencystretch=3em
+\setlist{nosep,leftmargin=*,itemsep=1pt,topsep=1pt}
+\captionsetup{font=small,labelfont={bf,color=hcmus},labelsep=period,skip=3pt}
+\renewcommand{\arraystretch}{1.12}
+
+\titleformat{\section}{\large\bfseries\color{hcmus}}{\thesection.}{0.5em}{}[{\color{hcmus}\titlerule[0.6pt]}]
+\titlespacing*{\section}{0pt}{8pt}{4pt}
+\titleformat{\subsection}{\normalsize\bfseries\color{hcmus}}{\thesubsection.}{0.5em}{}
+\titlespacing*{\subsection}{0pt}{5pt}{2pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{hcmus}Trường ĐH Khoa học Tự nhiên, ĐHQG-HCM}
+\fancyhead[R]{\small\color{hcmus}CS333 Hệ điều hành}
+\fancyfoot[L]{\small Lab 5: Networking}
+\fancyfoot[R]{\small Trang \thepage/\pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.5pt}
+
+\lstset{language=C,basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,
+  numbers=left,numberstyle=\tiny\color{gray},numbersep=9pt,xleftmargin=24pt,
+  frame=l,framerule=1.6pt,rulecolor=\color{hcmus},backgroundcolor=\color{codebg},
+  framexleftmargin=2pt,aboveskip=3pt,belowskip=3pt,breaklines=true,upquote=true,
+  keywordstyle=\color{hcmus}\bfseries,commentstyle=\color{cmt}\itshape,
+  stringstyle=\color{str},showstringspaces=false,
+  morekeywords={uint,uint8,uint16,uint32,uint64,uchar,pte_t,pagetable_t}}
+\lstdefinestyle{asm}{language={},numbers=none,xleftmargin=6pt,keywordstyle={},
+  morecomment=[l]{\#},commentstyle=\color{cmt}}
+\newcommand{\srcname}[1]{{\small\bfseries\color{hcmus}#1}\par\vspace{-2pt}}
+\newcommand{\cc}[1]{\texttt{#1}}
+\newcommand{\thd}[1]{\textcolor{white}{\textbf{#1}}}
+\newcommand{\headrow}{\rowcolor{hcmus}}
+\fvset{fontsize=\small}
+
+% Chỗ nhóm còn phải điền. Tìm hết bằng: grep -n TODO Report.tex
+\newcommand{\TODO}[1]{\textcolor{cowc}{[TODO: #1]}}
+% Hiện ảnh nếu tệp đã có trong images/, chưa có thì hiện khung giữ chỗ.
+\newcommand{\shot}[2]{\IfFileExists{images/#1}{\includegraphics[width=\linewidth]{#1}}{%
+  \fcolorbox{cowc}{codebg}{\begin{minipage}[c][4.2cm][c]{0.94\linewidth}\centering\small
+  #2\\[4pt]\textcolor{cowc}{[TODO: lưu ảnh vào \cc{images/#1}]}\end{minipage}}}}
+
+\begin{document}
+
+% =================================================================== TRANG BÌA
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  \draw[hcmus,line width=2.6pt]
+    ($(current page.north west)+(1.25cm,-1.25cm)$) rectangle ($(current page.south east)+(-1.25cm,1.25cm)$);
+  \draw[hcmus,line width=0.7pt]
+    ($(current page.north west)+(1.45cm,-1.45cm)$) rectangle ($(current page.south east)+(-1.45cm,1.45cm)$);
+\end{tikzpicture}
+\begin{center}
+\vspace*{-0.4cm}
+{\fontsize{13.5}{18}\selectfont ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH\par}
+{\fontsize{13.5}{18}\selectfont\bfseries TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN\par}
+{\fontsize{13.5}{18}\selectfont\bfseries KHOA CÔNG NGHỆ THÔNG TIN\par}
+\vspace{6pt}
+{\color{hcmus}\rule[0.6ex]{3.4cm}{0.8pt}\hspace{0.4em}\raisebox{0.15ex}{\tikz\fill[hcmus,rotate=45] (0,0) rectangle (0.13,0.13);}\hspace{0.4em}\rule[0.6ex]{3.4cm}{0.8pt}}\par
+\vspace{1.5cm}
+\includegraphics[width=4.9cm]{logo-hcmus.png}\par
+\vspace{1.5cm}
+{\fontsize{17}{22}\selectfont\bfseries BÁO CÁO THỰC HÀNH\par}
+\vspace{6pt}
+{\fontsize{14}{18}\selectfont MÔN HỌC: HỆ ĐIỀU HÀNH (CS333)\par}
+\vspace{1.1cm}
+{\fontsize{27}{33}\selectfont\bfseries\color{hcmus} LAB 5\par}
+\vspace{6pt}
+{\fontsize{24}{30}\selectfont\bfseries\color{hcmus} NETWORKING\par}
+\vspace{1.7cm}
+\ifdefempty{\GVHD}{\def\gvhdrow{}}{\def\gvhdrow{\textbf{Giảng viên hướng dẫn:} & \multicolumn{3}{@{}l}{\GVHD}\\}}
+\ifdefempty{\LOP}{\def\loprow{}}{\def\loprow{\textbf{Lớp:} & \multicolumn{3}{@{}l}{\LOP}\\}}
+{\fontsize{13}{19}\selectfont
+\begin{tabular}{@{}l@{\hspace{1.4em}}l@{\hspace{1.6em}}l@{\hspace{1.6em}}c@{}}
+ & {\small\itshape Họ và tên} & {\small\itshape MSSV} & {\small\itshape Đóng góp} \\
+\textbf{Sinh viên thực hiện:} & Võ Nhất Bảo & 24120166 & \TODO{\%} \\
+ & Phạm Lê Huy Hoàng & 24120182 & \TODO{\%} \\[4pt]
+\textbf{Mã nhóm:} & \multicolumn{3}{@{}l}{G04} \\
+\gvhdrow\loprow
+\end{tabular}\par}
+\vfill
+{\fontsize{13}{17}\selectfont\itshape Thành phố Hồ Chí Minh, tháng 12 năm 2026\par}
+\vspace*{0.3cm}
+\end{center}
+\newpage
+
+% =================================================================== MỤC LỤC
+\setcounter{tocdepth}{1}
+\section*{Mục lục}
+\begin{multicols}{2}\small\makeatletter\@starttoc{toc}\makeatother\end{multicols}
+\vspace{-4pt}
+
+% =================================================================== 1
+\section{Thông tin nhóm và phân công công việc}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}c c >{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}X c@{}}
+\headrow \thd{STT} & \thd{MSSV} & \thd{Họ và tên} & \thd{Công việc đảm nhận} & \thd{Đóng góp} \\
+1 & 24120166 & Võ Nhất Bảo & Part 1 (\cc{kernel/tulip.c}, \cc{kernel/trap.c}): Task 1 đến 3, Q1 và Q2, kiểm thử driver; phần chung và Part 1 của báo cáo. Phần do AI thực hiện ghi ở mục~\ref{sec:refs}. & \TODO{\%} \\
+\rowcolor{rowalt}
+2 & 24120182 & Phạm Lê Huy Hoàng & Part 2 (\cc{kernel/net.c}): Task 4 đến 6, Q3. \TODO{việc khác} & \TODO{\%} \\
+\multicolumn{3}{@{}l}{\textbf{Công việc chung}} & \TODO{ví dụ: chạy \cc{make grade}, đóng gói bài nộp} & Cả hai \\
+\bottomrule
+\end{tabularx}
+\caption{Phân công công việc và tỷ lệ đóng góp.}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}c >{\raggedright\arraybackslash}p{5.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.2cm}@{}}
+\headrow \thd{Task} & \thd{Nội dung} & \thd{Tệp chính} & \thd{Test liên quan} \\
+1 & Khởi tạo Tulip & \cc{kernel/tulip.c} & \cc{txone}, \cc{rxone} \\
+\rowcolor{rowalt}
+2 & Gửi gói tin: \cc{tulip\_xmit()} & \cc{kernel/tulip.c}, \cc{defs.h}, \cc{net.c} (\cc{sys\_send}) & \cc{txone}, \cc{tx32} \\
+3 & Nhận gói tin: trình xử lý ngắt & \cc{kernel/tulip.c}, \cc{trap.c}, \cc{defs.h} & \cc{arp\_rx}, \cc{ip\_rx}, \cc{rx32} \\
+\rowcolor{rowalt}
+4 & \cc{bind()} và \cc{unbind()} & \cc{kernel/net.c} & \cc{ping0} đến \cc{ping3}, \cc{free} \\
+5 & \cc{ip\_rx()}: đưa gói UDP về cổng & \cc{kernel/net.c} & \cc{ping0} đến \cc{ping3}, \cc{dns} \\
+\rowcolor{rowalt}
+6 & \cc{recv()}: nhận và chờ & \cc{kernel/net.c} & \cc{ping0} đến \cc{ping3}, \cc{dns}, \cc{free} \\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{Tổng \cc{make grade}} trên nhánh \cc{net} (\cc{time.txt} = \TODO{giờ})} & \TODO{điểm}\textbf{/171} \\
+\bottomrule
+\end{tabularx}
+\caption{Các task, tệp đã sửa và test tương ứng.}
+\end{table}
+
+% =================================================================== 2
+\section{Môi trường và kiến thức nền}\label{sec:env}
+
+\textbf{Môi trường.} NixOS (x86-64) với \cc{shell.nix}: \cc{riscv64-none-elf-gcc} 16.2.0, QEMU 11.1.2, Python 3.14.10 và \cc{tcpdump} 4.99.7. Mã nguồn lấy từ \cc{git://g.csail.mit.edu/xv6-labs-2026}, nhánh \cc{net} (commit gốc \cc{542385b}). Part 1 không sửa \cc{grade-lab-net}, \cc{nettest.py} và \cc{user/nettest.c}. \TODO{Part 2: môi trường của Hoàng}
+
+\textbf{Mạng giả lập.} QEMU nối card Tulip với mạng SLIRP. xv6 có địa chỉ 10.0.2.15, máy host là 10.0.2.2. \cc{Makefile} chuyển tiếp hai cổng UDP của host vào cổng 2000 và 2001 của xv6, đồng thời ghi mọi gói tin vào \cc{packets.pcap}.
+
+\textbf{Mã có sẵn.} \cc{pci\_init()} tìm thiết bị có mã \cc{0x00191011} trên bus 0, đặt các thanh ghi của nó ở địa chỉ vật lý \cc{0x40000000} rồi gọi \cc{tulip\_init()}. Ở chiều gửi, \cc{sys\_send()} cấp một trang bằng \cc{kalloc()}, điền ba header, chép payload từ user và gọi \cc{tulip\_xmit()}. Ở chiều nhận, \cc{net\_rx()} đọc trường \cc{type} của header Ethernet để chọn \cc{arp\_rx()} hoặc \cc{ip\_rx()}. \cc{arp\_rx()} trả lời ARP request đầu tiên; nhờ đó QEMU biết địa chỉ MAC của xv6 và bắt đầu chuyển gói IP vào.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{0.94\linewidth}{@{}l c c >{\raggedright\arraybackslash}X@{}}
+\headrow \thd{Phần của khung} & \thd{Offset} & \thd{Độ dài} & \thd{Trường được dùng trong lab} \\
+Ethernet (\cc{struct eth}) & 0 & 14 & \cc{type}: \cc{0x0800} là IP, \cc{0x0806} là ARP \\
+\rowcolor{rowalt}
+IP (\cc{struct ip}) & 14 & 20 & \cc{ip\_p} (17 là UDP), \cc{ip\_src}, \cc{ip\_dst} \\
+UDP (\cc{struct udp}) & 34 & 8 & \cc{sport}, \cc{dport}, \cc{ulen} (tính cả 8 byte header) \\
+\rowcolor{rowalt}
+Payload & 42 & \cc{ulen - 8} & dữ liệu của ứng dụng \\
+\bottomrule
+\end{tabularx}
+\caption{Bố cục một khung UDP theo \cc{kernel/net.h}. Các trường nhiều byte là big-endian.}\label{tab:hdr}
+\end{table}
+
+% =================================================================== 3
+\Needspace{16\baselineskip}
+\section{Part 1: Driver Tulip}\label{sec:part1}
+
+\subsection{Vòng descriptor}\label{sec:rings}
+Mỗi vòng có 16 descriptor (\cc{NTX}, \cc{NRX}); đề cho phép từ 4, còn handout của MIT gợi ý 16. Vòng dài hơn chịu được loạt gói dài hơn trước khi NIC hết descriptor. Mỗi descriptor là một struct bốn \cc{uint32}, và descriptor cuối vòng có bit \cc{TER} hoặc \cc{RER} để NIC quay về đầu vòng. Kernel ánh xạ RAM đúng bằng địa chỉ vật lý, nên con trỏ của vòng và của buffer dùng thẳng làm địa chỉ DMA; RAM kết thúc ở \cc{0x88000000} nên địa chỉ luôn vừa 32 bit.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize,
+  d/.style={draw=hcmus,minimum width=1.28cm,minimum height=1.05cm,align=center,inner sep=1pt},
+  nic/.style={d,fill=cowc!18}, drv/.style={d,fill=boxbg},
+  arr/.style={-{Stealth[length=1.8mm]},hcmus,line width=0.6pt},
+  lab/.style={align=center}]
+  \begin{scope}
+    \node[font=\small\bfseries,text=hcmus] at (2.6,2.55) {Vòng gửi: \cc{tx\_ring}, \cc{tx\_bufs}};
+    \node[drv] (t0) at (0,0) {[0]\\OWN = 0\\đã gửi};
+    \node[nic] (t1) at (1.3,0) {[1]\\OWN = 1\\chờ gửi};
+    \node[nic] (t2) at (2.6,0) {[2]\\OWN = 1\\chờ gửi};
+    \node[drv] (t3) at (3.9,0) {[3]\\OWN = 0\\trống};
+    \node[drv] (t4) at (5.2,0) {[4..15]\\OWN = 0\\trống};
+    \draw[arr] (3.9,1.35) node[above,lab]{\cc{tx\_next}} -- (t3.north);
+    \draw[arr] (0,1.35) node[above,lab]{\cc{tx\_reclaim()}\\\cc{kfree}} -- (t0.north);
+    \draw[arr] (1.95,1.35) node[above,lab]{NIC đọc buffer} -- (t1.north east);
+    \draw[arr] (t4.south) -- ++(0,-0.28) -| node[pos=0.25,below]{\cc{TER} ở [15]: quay về [0]} (t0.south);
+    \node[lab] at (2.6,-1.5) {0 $\rightarrow$ 1: driver, trong \cc{tulip\_xmit()}\\1 $\rightarrow$ 0: NIC, khi gửi xong};
+  \end{scope}
+  \begin{scope}[xshift=8.6cm]
+    \node[font=\small\bfseries,text=hcmus] at (2.6,2.55) {Vòng nhận: \cc{rx\_ring}, \cc{rx\_bufs}};
+    \node[nic] (r0) at (0,0) {[0]\\OWN = 1\\trống};
+    \node[nic] (r1) at (1.3,0) {[1]\\OWN = 1\\trống};
+    \node[drv] (r2) at (2.6,0) {[2]\\OWN = 0\\có khung};
+    \node[drv] (r3) at (3.9,0) {[3]\\OWN = 0\\có khung};
+    \node[nic] (r4) at (5.2,0) {[4..15]\\OWN = 1\\trống};
+    \draw[arr] (2.6,1.35) node[above,lab]{\cc{rx\_next}} -- (r2.north);
+    \draw[arr] (5.2,1.35) node[above,lab]{NIC ghi khung\\tiếp theo vào [4]} -- (r4.north);
+    \draw[arr] (r4.south) -- ++(0,-0.28) -| node[pos=0.25,below]{\cc{RER} ở [15]: quay về [0]} (r0.south);
+    \node[lab] at (2.6,-1.5) {1 $\rightarrow$ 0: NIC, khi khung đã nằm trong buffer\\0 $\rightarrow$ 1: driver, \cc{rx\_give()} trong \cc{tulip\_intr()}};
+  \end{scope}
+\end{tikzpicture}
+\caption{Hai vòng ở một thời điểm ví dụ. Ô cam thuộc NIC (OWN = 1), ô xanh thuộc driver (OWN = 0). \cc{tx\_next} là descriptor sẽ dùng cho gói gửi kế tiếp, \cc{rx\_next} là descriptor NIC sẽ trả kế tiếp; cả hai tăng theo modulo 16.}\label{fig:rings}
+\end{figure}
+
+\subsection{Task 1: Khởi tạo Tulip}\label{sec:task1}
+\cc{tulip\_init()} chạy một lần trên CPU 0, trước khi các CPU khác khởi động.
+\begin{itemize}
+  \item Descriptor gửi bắt đầu với OWN = 0 vì chưa có gì để gửi. Descriptor nhận bắt đầu với OWN = 1 và một buffer từ \cc{kalloc()}, vì gói tin có thể đến ngay khi NIC chạy. \cc{RDES1} chứa độ dài 1020; manual yêu cầu số này là bội của 4.
+  \item CSR3 và CSR4 phải được ghi khi NIC còn dừng (manual, mục 3.2.2.4), nên lệnh ghi CSR6 đứng cuối. CSR7 bật ngắt gửi (\cc{TI}), ngắt nhận (\cc{RI}) và bit tổng \cc{NIS}, thiếu bit tổng thì hai ngắt kia không phát ra.
+  \item Mỗi CSR rộng 32 bit và cách nhau 8 byte, khớp với con trỏ \cc{uint64 *} mà \cc{pci.c} truyền vào. \cc{csr\_write()} ghi đúng 32 bit qua con trỏ \cc{volatile}, để compiler không bỏ hay gộp các lần ghi. Hai vòng cũng là \cc{volatile} vì NIC thay đổi chúng mà compiler không biết.
+\end{itemize}
+
+\begin{minipage}[t]{0.44\linewidth}
+\vspace{0pt}
+\begin{lstlisting}
+static void
+rx_give(int i, char *buf)
+{
+  rx_bufs[i] = buf;
+  rx_ring[i].buf = (uint64)buf;
+  rx_ring[i].control = RX_BUF_SIZE |
+      (i == NRX - 1 ? RDES1_RER : 0);
+  // the NIC may use the descriptor as
+  // soon as it sees OWN.
+  __sync_synchronize();
+  rx_ring[i].status = RDES0_OWN;
+}
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.53\linewidth}
+\vspace{0pt}
+\begin{lstlisting}
+for (int i = 0; i < NRX; i++) {
+  char *buf = kalloc();
+  if (buf == 0)
+    panic("tulip_init: kalloc");
+  rx_give(i, buf);
+}
+__sync_synchronize();
+csr_write(CSR_RX_LIST, (uint64)rx_ring); // CSR3
+csr_write(CSR_TX_LIST, (uint64)tx_ring); // CSR4
+csr_write(CSR_INTR, INTR_ALL);           // CSR7
+csr_write(CSR_OPMODE, OPMODE_MBO |       // CSR6
+          OPMODE_ST | OPMODE_SR | OPMODE_PR);
+\end{lstlisting}
+\end{minipage}
+\srcname{kernel/tulip.c: \cc{rx\_give()} và phần cuối của \cc{tulip\_init()}}
+
+\subsection{Task 2: Gửi gói tin}\label{sec:task2}
+\cc{tulip\_xmit()} lấy descriptor \cc{tx\_next}, điền địa chỉ, độ dài cùng các cờ \cc{FS}, \cc{LS}, \cc{IC}, bật OWN rồi ghi CSR1. OWN được ghi sau cùng, sau một memory barrier, vì từ lúc đó NIC có thể đọc descriptor. \cc{tx\_bufs[i]} khác 0 nghĩa là descriptor \cc{i} còn giữ một buffer chưa giải phóng. Sau \cc{tx\_reclaim()}, điều đó chỉ còn đúng với descriptor mà NIC đang giữ, nên \cc{tx\_bufs[tx\_next] != 0} là dấu hiệu vòng đầy.
+
+Hàm trả $-1$ khi vòng đầy hoặc khi \cc{len} vượt 1514 byte, khung Ethernet lớn nhất chưa tính CRC. \cc{sys\_send()} cho phép gói tới 4096 byte, trong khi trường độ dài của \cc{TDES1} chỉ có 11 bit. Vì mã gốc khai báo \cc{tulip\_xmit()} là \cc{void}, prototype đổi thành \cc{int} và \cc{sys\_send()} trả kết quả này cho user.
+
+\begin{minipage}[t]{0.49\linewidth}
+\vspace{0pt}
+\begin{lstlisting}
+acquire(&tulip_lock);
+tx_reclaim();
+int i = tx_next;
+if (tx_bufs[i]) { // the ring is full
+  release(&tulip_lock);
+  kfree(buf);
+  return -1;
+}
+tx_next = (i + 1) % NTX;
+tx_bufs[i] = buf;
+tx_ring[i].buf = (uint64)buf;
+tx_ring[i].control = len | TDES1_FS |
+    TDES1_LS | TDES1_IC |
+    (i == NTX - 1 ? TDES1_TER : 0);
+__sync_synchronize();
+tx_ring[i].status = TDES0_OWN;
+__sync_synchronize();
+csr_write(CSR_TX_POLL, 1); // CSR1
+release(&tulip_lock);
+\end{lstlisting}
+\vspace{-2pt}
+\srcname{kernel/tulip.c, tulip\_xmit()}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}
+\vspace{0pt}
+\begin{lstlisting}
+static void
+tx_reclaim(void)
+{
+  for (int i = 0; i < NTX; i++) {
+    if (tx_bufs[i] &&
+        (tx_ring[i].status & TDES0_OWN) == 0) {
+      kfree(tx_bufs[i]);
+      tx_bufs[i] = 0;
+    }
+  }
+}
+\end{lstlisting}
+\vspace{-2pt}
+\srcname{kernel/tulip.c}
+\end{minipage}
+
+\vspace{3pt}
+\textbf{Q1. Vì sao \cc{tulip\_xmit()} không được chờ gửi xong, và vì sao chưa thể giải phóng buffer ngay khi hàm trả về?} NIC tự gửi khung sau khi CPU đã điền xong descriptor. Nếu chờ, hàm sẽ giữ \cc{tulip\_lock} suốt thời gian đó, làm process khác không gửi được và trình xử lý ngắt không quét được vòng. Hàm này còn được gọi từ chính trình xử lý ngắt (\cc{tulip\_intr} $\rightarrow$ \cc{net\_rx} $\rightarrow$ \cc{arp\_rx} $\rightarrow$ \cc{tulip\_xmit}), nơi không được phép ngủ. Descriptor chỉ chứa địa chỉ buffer; NIC đọc nội dung bằng DMA vào một lúc nào đó sau khi OWN được bật. Nếu trang đó đã về \cc{kalloc()} và được cấp cho nơi khác, NIC sẽ gửi nhầm dữ liệu.
+
+Driver giải phóng \cc{tx\_bufs[i]} trong \cc{tx\_reclaim()}, khi \cc{tx\_ring[i]} đã có OWN = 0. \cc{tx\_reclaim()} chạy ở hai chỗ. Thường gặp nhất là đầu \cc{tulip\_intr()}: cờ \cc{IC} làm NIC ngắt sau mỗi khung gửi xong, nên buffer cuối cùng cũng được giải phóng dù sau đó không ai gửi gì. Chỗ thứ hai là đầu \cc{tulip\_xmit()}, trước khi lấy descriptor. Khi \cc{tulip\_xmit()} trả $-1$, NIC chưa hề nhận buffer nên hàm giải phóng nó ngay.
+
+\subsection{Task 3: Trình xử lý ngắt nhận}\label{sec:task3}
+Tulip dùng IRQ 33 (\cc{TULIP\_IRQ}). \cc{plic.c} của nhánh \cc{net} đã đặt mức ưu tiên và bật IRQ này, nên chỉ cần thêm nhánh \cc{irq == TULIP\_IRQ} trong \cc{devintr()} để gọi \cc{tulip\_intr()}.
+
+\begin{minipage}[t]{0.55\linewidth}
+\vspace{0pt}
+\begin{lstlisting}
+acquire(&tulip_lock);
+csr_write(CSR_STATUS, INTR_ALL); // CSR5
+tx_reclaim();
+while ((rx_ring[rx_next].status & RDES0_OWN) == 0) {
+  int i = rx_next;
+  uint32 status = rx_ring[i].status;
+  char *buf = rx_bufs[i];
+  char *fresh = 0;
+  __sync_synchronize();
+  if ((status & (RDES0_FS | RDES0_LS | RDES0_ES))
+      == (RDES0_FS | RDES0_LS))
+    fresh = kalloc();
+  rx_give(i, fresh ? fresh : buf);
+  rx_next = (i + 1) % NRX;
+  if (fresh) {
+    release(&tulip_lock);
+    net_rx(buf, RDES0_FL(status) - CRC_LEN);
+    acquire(&tulip_lock);
+  }
+}
+__sync_synchronize();
+csr_write(CSR_RX_POLL, 1); // CSR2
+release(&tulip_lock);
+\end{lstlisting}
+\vspace{-2pt}
+\srcname{kernel/tulip.c, tulip\_intr()}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.42\linewidth}
+\vspace{0pt}
+\begin{itemize}
+  \item Vòng lặp chạy tới khi gặp descriptor còn thuộc NIC, vì một ngắt có thể ứng với nhiều gói (manual, mục 4.3.4).
+  \item Độ dài trong \cc{RDES0} tính cả 4 byte CRC, nên trừ đi trước khi gọi \cc{net\_rx()}.
+  \item Descriptor nhận buffer mới và về lại NIC trước khi gói cũ được xử lý. Nếu \cc{kalloc()} trả 0, hoặc khung có lỗi, hoặc khung không nằm gọn trong một buffer, gói bị bỏ và buffer cũ được dùng lại. Vòng không bao giờ mất descriptor.
+  \item CSR5 được xóa trước khi quét. Gói đến sau lần quét sẽ tạo một ngắt mới.
+\end{itemize}
+\end{minipage}
+
+\vspace{3pt}
+\textbf{Mất ngắt khi ghi lại giá trị vừa đọc.} Bản đầu tiên xác nhận ngắt bằng cách đọc CSR5 rồi ghi lại đúng giá trị đó. Bản này đạt bốn test chạy tay của Part 1, nhưng khi vừa gửi vừa nhận liên tục thì ngừng nhận hẳn sau 104 đến 480 gói, tùy lần chạy. Khi một sự kiện mới xảy ra giữa lần đọc và lần ghi, bit của nó không được xóa và đường ngắt giữ nguyên mức cao. PLIC của QEMU chỉ ghi nhận ngắt khi đường ngắt chuyển từ thấp lên cao, nên từ đó không còn ngắt nào nữa. Trace \cc{tulip\_irq} của QEMU cho thấy đúng như vậy: các dòng cuối đều là \cc{assert}, không có \cc{deassert}. Bản nộp ghi 1 vào cả ba bit mà driver dùng (\cc{INTR\_ALL}), nên đường ngắt luôn hạ xuống. Sự kiện xảy ra trước lần ghi đã có descriptor để vòng quét thấy, sự kiện xảy ra sau tạo ngắt mới.
+
+\textbf{Q2. Bit OWN của descriptor nhận có nghĩa gì? Điều gì xảy ra nếu handler quên trả descriptor, và vì sao phải ghi CSR2 ở cuối?} OWN = 1 nghĩa là descriptor và buffer thuộc NIC, driver không được đụng vào. OWN = 0 nghĩa là NIC đã ghi xong khung, driver được đọc. NIC xóa bit này, driver đặt lại. Nếu handler không trả descriptor, NIC dùng hết vòng sau 16 khung. Nó đặt bit \cc{RU} trong CSR5, tạm dừng nhận và bỏ các khung đến sau (manual, mục 4.3.6.3); xv6 vẫn gửi được nhưng không nhận thêm gì. Với vòng quét ở trên, handler còn lặp mãi vì không gặp descriptor nào có OWN = 1. NIC đang tạm dừng không theo dõi bộ nhớ, nên không biết OWN đã được bật lại. Ghi CSR2 bảo nó đọc lại descriptor hiện tại và nhận tiếp; nếu không ghi, nó chỉ thử lại khi có khung mới đến. Lệnh ghi đứng cuối vì khi đó các descriptor đã sẵn sàng.
+
+\subsection{Khóa trong driver}\label{sec:lock}
+Một spinlock \cc{tulip\_lock} bảo vệ hai vòng, \cc{tx\_bufs}, \cc{rx\_bufs}, \cc{tx\_next} và \cc{rx\_next}. \cc{acquire()} tắt ngắt trên CPU đang giữ khóa, nên trình xử lý ngắt không thể chen vào giữa \cc{tulip\_xmit()} trên cùng CPU rồi chờ chính khóa đó. \cc{tulip\_intr()} nhả khóa trước khi gọi \cc{net\_rx()}, vì \cc{arp\_rx()} gọi lại \cc{tulip\_xmit()} và spinlock của xv6 không cho một CPU lấy khóa hai lần. Lúc nhả khóa, descriptor đã về NIC và \cc{rx\_next} đã tăng, nên trạng thái của vòng đã nhất quán. Thứ tự gói vẫn giữ, vì PLIC không giao IRQ 33 cho CPU khác trước khi \cc{plic\_complete()} được gọi. Trong lúc giữ \cc{tulip\_lock}, driver chỉ lấy thêm khóa của \cc{kalloc}/\cc{kfree}.
+
+% =================================================================== 4
+\section{Part 2: Nhận UDP}\label{sec:part2}
+
+\subsection{Task 4: bind() và unbind()}\label{sec:task4}
+\TODO{Cấu trúc dữ liệu lưu cổng và hàng đợi; trường hợp cổng không hợp lệ hoặc đã được bind.}
+
+\TODO{\cc{unbind()} giải phóng các gói còn trong hàng đợi như thế nào, và process đang chờ trên cổng đó ra sao.}
+
+\begin{lstlisting}
+// TODO: port data structure, key parts of sys_bind() and sys_unbind()
+\end{lstlisting}
+\vspace{-2pt}
+\srcname{kernel/net.c}
+
+\subsection{Task 5: ip\_rx()}\label{sec:task5}
+\TODO{Kiểm tra giao thức và độ dài, đổi thứ tự byte, tìm cổng, thêm vào hàng đợi, đánh thức process.}
+
+\TODO{Các trường hợp bỏ gói và nơi giải phóng buffer trong từng trường hợp.}
+
+\begin{lstlisting}
+// TODO: key part of ip_rx()
+\end{lstlisting}
+\vspace{-2pt}
+\srcname{kernel/net.c}
+
+\textbf{Q3. Vì sao mỗi cổng giới hạn 16 gói, kernel có thể gặp gì nếu không giới hạn, và vì sao một cổng đầy không được ảnh hưởng tới cổng khác?} \TODO{Trả lời.}
+
+\subsection{Task 6: recv()}\label{sec:task6}
+\TODO{Vòng chờ với \cc{sleep\_prepare()}, \cc{sleep()}, \cc{wakeup()} và cách tránh mất wakeup.}
+
+\TODO{\cc{copyout()} địa chỉ nguồn, cổng nguồn, payload tối đa \cc{maxlen} byte; các đường trả $-1$; nơi giải phóng gói.}
+
+\begin{lstlisting}
+// TODO: key part of sys_recv()
+\end{lstlisting}
+\vspace{-2pt}
+\srcname{kernel/net.c}
+
+\subsection{Khóa trong ngăn xếp mạng}
+\TODO{Khóa nào bảo vệ bảng cổng và hàng đợi; quan hệ với khóa của driver.}
+
+% =================================================================== 5
+\section{Kiểm thử}\label{sec:test}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}p{3.7cm} >{\raggedright\arraybackslash}X@{}}
+\headrow \thd{Test} & \thd{Trên host} & \thd{Trong xv6} & \thd{Kết quả} \\
+\cc{txone} & \cc{python3 nettest.py txone} & \cc{nettest txone} & \cc{txone: OK} \\
+\rowcolor{rowalt}
+\cc{tx32} & \cc{python3 nettest.py tx32} & \cc{nettest tx32} & \cc{tx: OK}, đủ 32 gói đúng thứ tự \\
+\cc{rxone} & \cc{python3 nettest.py rxone} & (chỉ cần boot) & một ARP, một gói IP \\
+\rowcolor{rowalt}
+\cc{rx32} & \cc{python3 nettest.py rx32} & (chỉ cần boot) & thêm 32 dấu chấm \\
+Toàn bộ & \cc{python3 nettest.py grade} & \cc{nettest grade} & \TODO{sau Part 2} \\
+\bottomrule
+\end{tabularx}
+\caption{Các test chạy tay. \cc{tx32} và \cc{rx32} không nằm trong \cc{make grade}.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.325\linewidth}\vspace{0pt}\centering
+\includegraphics[width=\linewidth]{part1-tests.png}\\[3pt]
+\includegraphics[width=\linewidth]{grade-part1.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.655\linewidth}\vspace{0pt}\centering
+\includegraphics[width=\linewidth]{tcpdump.png}\\[3pt]
+\shot{grade-net.png}{Toàn bộ output của \cc{make grade} sau khi xong Part 2}
+\end{minipage}
+\caption{Trái trên: bốn test chạy tay của Part 1. Trái dưới: \cc{make grade} khi chỉ có Part 1 đạt 60/171; \cc{txone}, \cc{arp\_rx}, \cc{ip\_rx} đạt, các test còn lại cần Part 2 và \cc{time.txt} (\cc{[...]} là phần output của xv6 được lược bớt). Phải: \cc{tcpdump} trên \cc{packets.pcap} của lần chạy test tay.}\label{fig:grade}
+\end{figure}
+
+\textbf{Các header trong \cc{tcpdump}.} Gói đầu tiên là của \cc{nettest txone}, đối chiếu với Bảng~\ref{tab:hdr}:
+\begin{itemize}
+  \item Ethernet, offset \cc{0x00}: MAC đích \cc{52:55:0a:00:02:02} (host), MAC nguồn \cc{52:54:00:12:34:56} (xv6), \cc{type} là \cc{0800} (IP).
+  \item IP, offset \cc{0x0e}: \cc{45} là IPv4 với header 20 byte, độ dài \cc{0021} = 33 byte, TTL \cc{64} = 100, giao thức \cc{11} = 17 (UDP), checksum \cc{3ebc}, nguồn \cc{0a00 020f} = 10.0.2.15, đích \cc{0a00 0202} = 10.0.2.2.
+  \item UDP, offset \cc{0x22}: cổng nguồn \cc{07d3} = 2003, cổng đích \cc{620b} = 25099, \cc{ulen} \cc{000d} = 13 byte (8 byte header và 5 byte payload), checksum 0 nghĩa là không dùng. Payload là \cc{7478 6f6e 65}, tức \cc{txone}.
+\end{itemize}
+Hai gói tiếp theo là ARP (\cc{type} \cc{0806}): host hỏi ai có 10.0.2.15 và xv6 trả lời bằng MAC của mình. Sau đó host mới gửi được gói UDP chứa \cc{xyz} của \cc{rxone} tới cổng 2000 (\cc{07d0}). Các byte 0 ở cuối khung nhận là phần đệm cho đủ 60 byte.
+
+\textbf{Thử tải driver.} \cc{make grade} không kiểm tra vòng đầy, nhiều process cùng gửi hay khung quá dài, nên driver được thử thêm bằng các chương trình không nộp (Bảng~\ref{tab:stress}). Trong các phép thử nhận, một bản kernel tạm cho \cc{ip\_rx()} gửi trả gói về host. Số trang trống được đếm trước và sau như \cc{countfree()} của \cc{nettest}.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{7.1cm} c >{\raggedright\arraybackslash}X@{}}
+\headrow \thd{Phép thử} & \thd{CPU} & \thd{Kết quả} \\
+8 process gửi 1600 gói, cùng lúc host gửi và nhận lại liên tục & 1, 3, 8 & Đủ 1600 gói; hơn 220\,000 gói echo mỗi lần chạy, không mất, không sai nội dung \\
+\rowcolor{rowalt}
+Gói 1400 byte xen giữa 2000 gói ngắn & 1, 3 & Gói dài bị bỏ, đủ 2000 gói ngắn được trả lại \\
+Khung nhận dài 1016 và 1017 byte & 3 & 1016 được nhận, 1017 bị bỏ \\
+\rowcolor{rowalt}
+Khung gửi dài 1514 và 1515 byte & 3 & 1514 gửi được, 1515 trả $-1$ \\
+NIC không bao giờ gửi (bỏ lệnh ghi CSR1), gửi 40 gói & 2 & 16 gói vào vòng, 24 lần gọi sau trả $-1$ \\
+\rowcolor{rowalt}
+Cứ ba gói nhận thì \cc{kalloc()} giả lỗi một lần & 2 & Mất một phần ba số gói (203 trên 608), driver vẫn nhận tiếp \\
+Host gửi dồn 300 gói một lượt, lặp 5 lần & 3 & Phần lớn bị bỏ vì vòng đầy; sau mỗi lượt vẫn nhận bình thường \\
+\bottomrule
+\end{tabularx}
+\caption{Thử tải Part 1. Số trang trống trước và sau bằng nhau ở mọi phép thử, trừ phép thử bỏ CSR1: 16 buffer còn nằm trong vòng.}\label{tab:stress}
+\end{table}
+
+% =================================================================== 6
+\Needspace{10\baselineskip}
+\section{Thảo luận và tự đánh giá}\label{sec:discussion}
+
+\subsection{Khó khăn và cách xử lý}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{5.2cm} >{\raggedright\arraybackslash}X@{}}
+\headrow \thd{Vấn đề} & \thd{Nguyên nhân và cách xử lý} \\
+Driver ngừng nhận sau vài trăm gói khi gửi và nhận cùng lúc & Bit của CSR5 bật lên giữa lần đọc và lần ghi lại không được xóa, đường ngắt kẹt ở mức cao. Ghi 1 vào mọi bit driver dùng (mục~\ref{sec:task3}). \\
+\rowcolor{rowalt}
+\cc{send()} nhận gói dài hơn khung Ethernet & Trường độ dài của \cc{TDES1} chỉ có 11 bit; \cc{tulip\_xmit()} trả $-1$ khi \cc{len} quá 1514 (mục~\ref{sec:task2}). \\
+\TODO{Part 2} & \TODO{ghi lại lỗi thật đã gặp} \\
+\bottomrule
+\end{tabularx}
+\caption{Các khó khăn gặp phải.}
+\end{table}
+
+\subsection{Hạn chế}
+\begin{itemize}
+  \item Buffer nhận dài 1020 byte theo đề, nên payload UDP nhận được tối đa là 974 byte. Khung dài hơn chiếm nhiều descriptor và driver bỏ cả khung.
+  \item Khi NIC hết descriptor nhận, gói đến thêm bị mất. UDP cho phép điều này.
+  \item Driver không xử lý các lỗi mà QEMU không giả lập, như transmit underflow hay mất kết nối.
+  \item \TODO{Part 2}
+\end{itemize}
+
+\subsection{Tự đánh giá theo rubric}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l c l >{\raggedright\arraybackslash}X@{}}
+\headrow \thd{Hạng mục} & \thd{Điểm} & \thd{Mức} & \thd{Minh chứng} \\
+T1. Khởi tạo Tulip & 1.0 & Xuất sắc & Struct theo Hình 4-7 và 4-2 của manual; có \cc{TER}/\cc{RER}; buffer 1020 byte, OWN = 1; CSR3, 4, 7, 6 đúng thứ tự; thanh ghi \cc{volatile}. \\
+\rowcolor{rowalt}
+T2. \cc{tulip\_xmit} và Q1 & 1.25 + 0.25 & Xuất sắc & Đạt \cc{txone}, \cc{tx32}; không chờ; trả $-1$ khi vòng đầy; OWN ghi cuối; có khóa; không rò trang (Bảng~\ref{tab:stress}). \\
+T3. Trình xử lý ngắt nhận và Q2 & 1.75 + 0.25 & Xuất sắc & Đạt \cc{arp\_rx}, \cc{ip\_rx}, \cc{rxone}, \cc{rx32}; quét hết vòng; thay buffer; ghi CSR5 và CSR2; hơn 220\,000 gói liên tục không mất. \\
+\rowcolor{rowalt}
+T4. \cc{bind}, \cc{unbind} & 1.0 & \TODO{mức} & \TODO{minh chứng} \\
+T5. \cc{ip\_rx} và Q3 & 1.75 + 0.25 & \TODO{mức} & \TODO{minh chứng} \\
+\rowcolor{rowalt}
+T6. \cc{recv} & 1.0 & \TODO{mức} & \TODO{minh chứng} \\
+Mã, git, \cc{time.txt} & 0.5 & \TODO{mức} & \TODO{minh chứng} \\
+\rowcolor{rowalt}
+Báo cáo & 1.0 & \TODO{mức} & \TODO{minh chứng} \\
+\bottomrule
+\end{tabularx}
+\caption{Nhóm tự đánh giá theo rubric của đề. Đây không phải điểm đã được giảng viên xác nhận.}
+\end{table}
+
+% =================================================================== 7
+\section{Tài liệu tham khảo}\label{sec:refs}
+% Chỉ giữ lại tài liệu nhóm thực sự dùng.
+\begin{enumerate}[label={[\arabic*]},leftmargin=2.2em,itemsep=3pt,before=\raggedright]
+  \item CS333 Hệ điều hành, \emph{Lab 5: Networking} (đề bài, yêu cầu nộp bài và rubric), 2026.
+  \item MIT 6.1810, \emph{Lab: networking}, Fall 2026. \url{https://pdos.csail.mit.edu/6.828/2026/labs/net.html}
+  \item R. Cox, M. F. Kaashoek, R. Morris, \emph{xv6: a simple, Unix-like teaching operating system (RISC-V)}, chương 6 (Locking). \url{https://mit-pdos.github.io/xv6-riscv-book/}
+  \item \emph{Digital Semiconductor 21143 PCI/CardBus 10/100-Mb/s Ethernet LAN Controller Hardware Reference Manual}: mục 3.2.2 (CSR) và 4.2 (descriptor).
+  \item Mã nguồn xv6-labs-2026, nhánh \cc{net}: \cc{kernel/\{tulip,net,pci,trap,plic\}.c}, \cc{kernel/net.h}, \cc{user/nettest.c}, \cc{nettest.py}.
+  \item Mã nguồn QEMU 11.1.2: \cc{hw/net/tulip.c}, \cc{hw/intc/sifive\_plic.c}, \cc{hw/pci/pci.c}. \url{https://gitlab.com/qemu-project/qemu}
+  \item Công cụ AI. Claude Code (Anthropic) viết mã của Part 1 (\cc{kernel/tulip.c}, các thay đổi trong \cc{trap.c}, \cc{defs.h}, \cc{sys\_send()}), chương trình thử tải, câu trả lời Q1 và Q2, và nội dung báo cáo cho phần chung và Part 1; công cụ này cũng dựng khung cho Part 2 và tạo ảnh minh chứng từ output thật. Codex (OpenAI) được giao rà soát driver. \TODO{kết quả rà soát của Codex} \TODO{Part 2: khai báo AI đã dùng, nếu có.} Nhóm chịu trách nhiệm về toàn bộ nội dung bài nộp.
+\end{enumerate}
+
+\end{document}
